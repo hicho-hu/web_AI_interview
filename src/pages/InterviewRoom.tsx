@@ -241,12 +241,8 @@ function TextInterviewRoom() {
             </span>
           </div>
           <div className="interviewer-intro">
-            <h3>你好，我们开始吧。</h3>
-            <p>
-              我会根据岗位要求提问。
-              <br />
-              像真实面试一样，自然地表达自己。
-            </p>
+            <h3>准备开始</h3>
+
           </div>
           <div className="interviewer-note">
             <ShieldCheck size={16} />
@@ -313,7 +309,7 @@ function TextInterviewRoom() {
               <span className="ready-icon">
                 <Check size={28} />
               </span>
-              <h2>你的专属面试已准备就绪</h2>
+              <h2>面试已就绪</h2>
               <p>
                 {item.config.duration_minutes} 分钟 · 题数随剩余时间调整
                 <br />
@@ -331,7 +327,7 @@ function TextInterviewRoom() {
           ) : item.status === 'PAUSED' ? (
             <div className="panel ready-panel">
               <Pause size={32} className="muted" />
-              <h2>稍作休息，也是一种准备</h2>
+              <h2>面试已暂停</h2>
               <p>计时已暂停，已提交回答会保留。</p>
               <button
                 className="btn primary"
@@ -364,10 +360,9 @@ function TextInterviewRoom() {
                   <div className="processing-state">
                     <LoaderCircle size={30} className="spin" />
                     <h3>
-                      {turn?.status === 'TRANSCRIBING' ? '正在转写你的回答' : 'AI 正在认真分析你的回答'}
+                      {turn?.status === 'TRANSCRIBING' ? '正在转写你的回答' : '正在分析回答…'}
                     </h3>
                     <p>请稍候，处理完成后会自动进入下一题。</p>
-                    <small>刷新页面后也能恢复处理进度</small>
                     {task.isError && <ErrorState error={task.error} retry={() => void task.refetch()} />}
                   </div>
                 ) : turn?.status === 'FAILED' || task.data?.status === 'FAILED' ? (
@@ -406,7 +401,7 @@ function TextInterviewRoom() {
                           submit.mutate({ text: answer.trim() });
                         }
                       }}
-                      placeholder="从背景、任务、你的具体行动和结果说起。无需追求完美，真实表达就很好。"
+                      placeholder="输入你的回答…"
                     />
                     <div className="answer-footer">
                       <span>
@@ -504,8 +499,8 @@ function TextInterviewRoom() {
           </section>
           <div className="room-tip">
             <Lightbulb size={20} />
-            <h3>给自己一点思考的时间</h3>
-            <p>先理清思路，再展开表达。说清楚你做了什么，比描述整个团队更重要。</p>
+            <h3>答题提示</h3>
+            <p>围绕背景、行动、结果，讲清个人贡献。</p>
           </div>
           {['IN_PROGRESS', 'PAUSED'].includes(item.status) && (
             <div className="room-controls">
@@ -532,7 +527,7 @@ function TextInterviewRoom() {
       </div>
       <div className="room-footer-note">
         <ShieldCheck size={13} />
-        真实表达，安心练习。AI 反馈仅供求职训练参考。
+        AI 反馈仅供训练参考。
       </div>
     </div>
   );

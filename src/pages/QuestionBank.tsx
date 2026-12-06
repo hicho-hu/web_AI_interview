@@ -40,7 +40,7 @@ function PracticeBenefits({ quota }: { quota?: PracticeQuota }) {
         <strong>
           {quota?.membership.active
             ? 'VIP 会员'
-            : '精选真题先体验，升级 VIP 练全部'}
+            : '免费体验精选题 · VIP 解锁全部'}
         </strong>
         <p>
           {quota?.unlimited
@@ -160,9 +160,7 @@ export default function QuestionBank() {
   return (
     <div className="question-bank-page">
       <PageHeading
-        eyebrow="PRACTICE WITH PURPOSE"
-        title="大厂面试真题实操"
-        description="先选目标岗位，再按公司练真题。独立作答、深入追问，用复盘找到进步方向。"
+        title="大厂真题实操"
       />
       {!live ? (
         <section className="panel practice-empty">
@@ -224,8 +222,7 @@ export default function QuestionBank() {
                 <div className="practice-position-heading">
                   <span className="practice-step-number">01</span>
                   <div>
-                    <h2>选择你要练习的岗位</h2>
-                    <p>题目与公司数量会根据所选岗位筛选。</p>
+                    <h2>选择岗位</h2>
                   </div>
                 </div>
                 {positions.isLoading ? (
@@ -406,8 +403,8 @@ export default function QuestionBank() {
               ) : !history.data?.items.length ? (
                 <div className="practice-empty">
                   <History size={32} />
-                  <h3>你的第一道真题，从这里开始</h3>
-                  <p>作答、追问与评分都会保存在这里。</p>
+                  <h3>暂无作答记录</h3>
+                  <p>完成练习后可查看复盘。</p>
                   <button
                     className="btn primary"
                     onClick={() => setTab('companies')}

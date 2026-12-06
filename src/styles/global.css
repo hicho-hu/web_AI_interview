@@ -6637,3 +6637,21 @@ select:focus-visible {
   .login-intro-video { margin:16px 0; }
   .email-auth-tabs { gap:12px; }
 }
+
+/* Secondary guidance stays available without competing with the main action. */
+.copy-details > summary {
+  cursor: pointer;
+  color: var(--text, #243a32);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.tips-panel.copy-details { display: block; }
+.tips-panel.copy-details > summary,
+.steps-panel.copy-details > summary { padding: 20px; }
+.steps-panel.copy-details[open] { padding-bottom: 12px; }
+.copy-details[open] > summary { margin-bottom: 16px; }
+.dashboard-columns > .copy-details,
+.dashboard-lower > .copy-details { align-self: start; }
+.create-submit-note:empty,
+.auth-submit-hint:empty { display: none; }

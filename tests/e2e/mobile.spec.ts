@@ -7,7 +7,7 @@ async function demoLogin(page: Page) {
   await page.getByRole('checkbox').check();
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
   await page.getByRole('button', { name: '体验文字面试演示' }).click();
-  await expect(page.getByRole('heading', { name: /准备好更进一步/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /开始练习吧/ })).toBeVisible();
 }
 
 async function noOverflow(page: Page) {
@@ -88,7 +88,7 @@ test.describe('H5 手机浏览器', () => {
     await expect(page.getByRole('textbox', { name: '你的面试回答' })).toBeVisible();
     await noOverflow(page);
     await page.getByRole('button', { name: '暂停面试', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '稍作休息，也是一种准备' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '面试已暂停' })).toBeVisible();
     await page.getByRole('button', { name: '继续面试', exact: true }).first().click();
     await page
       .getByRole('textbox', { name: '你的面试回答' })

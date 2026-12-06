@@ -9,7 +9,6 @@ import {
   AudioLines,
   Check,
   Clock3,
-  Headphones,
   LoaderCircle,
   Mic,
   Monitor,
@@ -804,7 +803,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
           {captionsVisible &&
             active &&
             (captionFallback || !item.conversation_features?.live_transcription) && (
-              <p className="caption-fallback-note">当前回答将在转写完成后补全字幕，整场录音录像持续保留。</p>
+              <p className="caption-fallback-note">转写完成后补全字幕。</p>
             )}
           <div className={`conversation-visual phase-${phase} ${mode === 'VIDEO' ? 'with-scene' : ''}`}>
             {mode === 'VIDEO' ? (
@@ -817,10 +816,10 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
             <h2>{labels[phase]}</h2>
             <p>
               {active
-                ? '自然开口即可回答，停顿后自动分析并继续下一轮'
+                ? '开口回答，停顿后自动继续。'
                 : mode === 'VIDEO'
-                  ? '左侧面试官数字人，右侧是你；完整分屏与双方声音同步录制'
-                  : '一次开始，连续对答；从开场到结束保留一整段双方录音'}
+                  ? '视频对话 · 全程录制双方画面与声音'
+                  : '语音对话 · 全程录制双方声音'}
             </p>
           </div>
           <div className="conversation-question">
@@ -869,8 +868,8 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
                 </button>
                 <p>
                   {mode === 'VIDEO'
-                    ? '浏览器会请求麦克风和摄像头；录像同步保留完整左右分屏。'
-                    : '浏览器会请求麦克风权限，面试官和你的声音会录在同一段音频里。'}
+                    ? '需允许浏览器使用麦克风和摄像头。'
+                    : '需允许浏览器使用麦克风。'}
                 </p>
               </div>
             )}
@@ -952,11 +951,9 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
           )}
         </section>
         <aside className="conversation-aside">
-          <section className="panel conversation-guide">
-            <h3>
-              <Headphones size={19} />
-              像真实面试一样交流
-            </h3>
+          <details className="panel conversation-guide copy-details">
+            <summary>对话提示</summary>
+
             <div>
               <Mic size={18} />
               <span>
@@ -968,7 +965,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
               <AudioLines size={18} />
               <span>
                 <strong>自动接续对话</strong>
-                <small>停顿约 0.8 秒后接续，追问语音边生成边播放</small>
+                <small>停顿后自动接续</small>
               </span>
             </div>
             <div>
@@ -980,8 +977,8 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
                 </small>
               </span>
             </div>
-            <p>暂停的是对话，整场录制继续进行。请佩戴耳机，减少面试官声音被麦克风重复采集。</p>
-          </section>
+            <p>建议佩戴耳机，减少回声。</p>
+          </details>
           <section className="panel conversation-transcript">
             <h3>
               对话记录 <span>{turns.data?.items.filter((t) => t.status === 'COMPLETED').length || 0} 轮</span>
@@ -1008,7 +1005,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       )}
       <p className="room-footer-note">
         <ShieldCheck size={13} />
-        录制持续保存在本机，结束后保存到后端。刷新页面会中断录制，续录会生成新记录。
+        暂停对话仍会录制；刷新会中断录制。
       </p>
     </div>
   );

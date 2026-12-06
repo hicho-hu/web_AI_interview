@@ -205,9 +205,8 @@ export default function QuestionPractice() {
         返回公司题库
       </Link>
       <PageHeading
-        eyebrow="ONE QUESTION, DEEPER UNDERSTANDING"
+
         title={row ? `${row.company.name} · 真题实操` : '真题实操'}
-        description="从独立作答到深入追问，再用有证据的反馈找到下一步。"
       />
       <ErrorState error={error || session.error} />
       <VipUpgradeModal open={vipOpen} onClose={() => setVipOpen(false)} />
@@ -299,7 +298,7 @@ export default function QuestionPractice() {
                         maxLength={MAX_PRACTICE_ANSWER_LENGTH}
                         rows={8}
                         onChange={(event) => changeText(event.target.value)}
-                        placeholder="先说你的理解，再说明方案、取舍和验证方法。也可以点击右下角麦克风，将语音转成文字后编辑。"
+                        placeholder="输入回答，或点击麦克风语音输入…"
                       />
                       {row.voice_enabled && (
                         <button
@@ -347,7 +346,7 @@ export default function QuestionPractice() {
                       </div>
                     </div>
                     <p className="practice-answer-hint">
-                      结束作答会保存输入框中的当前回答，并生成复盘报告。
+                      结束时保存当前回答并生成复盘。
                     </p>
                     <Modal
                       open={voiceOpen}
@@ -361,7 +360,7 @@ export default function QuestionPractice() {
                       onCancel={() => setVoiceOpen(false)}
                     >
                       <p className="practice-voice-description">
-                        停止录制后自动转成文字，追加到回答末尾，你可以继续修改后再提交。
+                        停止后转成文字，可编辑后提交。
                       </p>
                       {voiceTranscript ? (
                         <div className="practice-voice-overflow">
@@ -415,44 +414,43 @@ export default function QuestionPractice() {
                           ? '正在将录音转成文字…'
                           : busy === 'finish'
                             ? '正在保存回答并安排复盘…'
-                            : 'AI 正在根据你的实际回答进行分析，请稍候。'}
+                            : '正在分析回答…'}
                       </p>
                     )}
                   </div>
                 )}
               </section>
               {row.status === 'IN_PROGRESS' && (
-                <aside className="practice-guide panel">
+                <details className="practice-guide panel copy-details"><summary>答题提示</summary>
                   <span className="practice-guide-icon">
                     <Lightbulb size={24} />
                   </span>
-                  <h3>把思路讲给面试官听</h3>
+
                   <ol>
                     <li>先解释问题和关键约束。</li>
                     <li>给出方案，并说明为什么。</li>
                     <li>补充边界、取舍与验证结果。</li>
                   </ol>
                   <p>
-                    AI 会围绕你的回答追问，最多共 {row.max_rounds}{' '}
-                    轮。点击输入框右下角麦克风，即可录音转成文字。
+                    最多 {row.max_rounds} 轮，可使用语音输入。
                   </p>
                   <Link to="/question-bank">
                     看看其他公司的题
                     <ArrowRight size={14} />
                   </Link>
-                </aside>
+                </details>
               )}
             </div>
             {row.status === 'FINISHING' && (
               <div className="practice-report-progress" role="status">
                 <LoaderCircle size={27} className="spin" />
                 <div>
-                  <h3>回答已保存，正在生成你的复盘</h3>
+                  <h3>正在生成复盘…</h3>
                   <p>
                     {row.report_task?.status === 'RETRYING'
                       ? 'AI 服务短暂繁忙，正在自动重试。'
-                      : 'AI 正在整理六维评分、回答证据和改进建议。'}
-                    你可以离开页面，稍后在实操记录中查看。
+                      : '回答已保存。'}
+                    可离开页面，稍后查看。
                   </p>
                 </div>
               </div>
@@ -461,8 +459,8 @@ export default function QuestionPractice() {
               <div className="practice-report-progress is-failed" role="alert">
                 <RotateCcw size={25} />
                 <div>
-                  <h3>复盘暂未生成，回答已完整保留</h3>
-                  <p>稍后重试即可，不需要重新作答，也不会重复扣解锁次数。</p>
+                  <h3>生成失败，回答已保存</h3>
+                  <p>重试不会重复扣除次数。</p>
                 </div>
                 <button
                   className="btn secondary"

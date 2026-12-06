@@ -72,9 +72,8 @@ export default function History() {
   return (
     <div className="history-page history-compact">
       <PageHeading
-        eyebrow="YOUR PRACTICE JOURNAL"
+
         title="模拟面试记录"
-        description="查看状态与评分，继续未完成的面试，或打开报告复盘。"
       >
         <Link className="btn primary" to="/interviews/new">
           <Plus size={17} />
@@ -109,7 +108,7 @@ export default function History() {
                 <TrendingUp size={18} />
                 你的成长轨迹
               </h2>
-              <p>最近 12 次有效评分，记录每一点积累</p>
+              <p>最近 12 次有效评分</p>
             </div>
             <span className="chart-legend">
               <i />
@@ -128,7 +127,6 @@ export default function History() {
                 {tab === 'active' ? '未完成的面试' : tab === 'completed' ? '已完成的面试' : '全部面试记录'}{' '}
                 <span className="count-label">{filtered.length}</span>
               </h2>
-              <p>你的每一次认真准备，都值得被记录</p>
             </div>
             <span className="muted inline">
               <Filter size={14} />
@@ -223,7 +221,7 @@ export default function History() {
           ) : !items.length ? (
             <Empty
               title={all.length ? '暂时没有符合条件的记录' : undefined}
-              description={all.length ? '试着调整筛选条件，找回你想复盘的那场练习。' : undefined}
+              description={all.length ? '请调整筛选条件。' : undefined}
               action={!all.length}
             />
           ) : (

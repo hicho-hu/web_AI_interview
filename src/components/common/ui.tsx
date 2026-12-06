@@ -42,8 +42,8 @@ export function ErrorState({ error, retry }: { error: unknown; retry?: () => voi
   );
 }
 export function Empty({
-  title = '你的下一次进步，从这里开始',
-  description = '完成第一场模拟面试，就能在这里看到你的练习记录。',
+  title = '暂无面试记录',
+  description = '',
   action = true,
 }: {
   title?: string;
@@ -56,7 +56,7 @@ export function Empty({
         <Inbox size={28} />
       </span>
       <h3>{title}</h3>
-      <p>{description}</p>
+      {description && <p>{description}</p>}
       {action && (
         <Link className="btn secondary" to="/interviews/new">
           开始第一场面试
@@ -74,7 +74,7 @@ export function PageHeading({
 }: {
   eyebrow?: string;
   title: string;
-  description: string;
+  description?: string;
   children?: ReactNode;
 }) {
   return (
@@ -82,7 +82,7 @@ export function PageHeading({
       <div>
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1>{title}</h1>
-        <p className="page-description">{description}</p>
+        {description && <p className="page-description">{description}</p>}
       </div>
       {children}
     </div>

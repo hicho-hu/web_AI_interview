@@ -207,9 +207,7 @@ export default function NewInterview() {
         返回工作台
       </Link>
       <PageHeading
-        eyebrow="A LITTLE PREPARATION. A BIG DIFFERENCE."
-        title="为下一次面试，做好准备"
-        description="告诉我们你的目标，让这场练习更贴近真实机会。"
+        title="新建面试"
       />
       <div className="create-layout">
         <form
@@ -223,8 +221,7 @@ export default function NewInterview() {
             <div className="form-section-heading">
               <span className="step-circle">01</span>
               <div>
-                <h2>你的目标岗位</h2>
-                <p>面试问题将围绕岗位要求，为你量身定制</p>
+                <h2>目标岗位</h2>
               </div>
               <FileText size={20} />
             </div>
@@ -238,7 +235,7 @@ export default function NewInterview() {
                 maxLength={100}
                 value={job.job_title}
                 onChange={(e) => setJob({ ...job, job_title: e.target.value })}
-                placeholder="填写目标岗位，也可以从工作职能选择"
+                placeholder="例如：Java 后端工程师"
               />
               <button
                 type="button"
@@ -247,7 +244,7 @@ export default function NewInterview() {
                 onClick={() => setJobPickerOpen(true)}
               >
                 <BriefcaseBusiness size={17} />
-                <span>从工作职能选择岗位</span>
+                <span>选择岗位，生成 JD</span>
                 <ChevronRight size={17} />
               </button>
             </div>
@@ -279,25 +276,25 @@ export default function NewInterview() {
                 value={job.jd_text}
                 onChange={(e) => setJob({ ...job, jd_text: e.target.value })}
                 placeholder={
-                  '粘贴目标岗位的职责、任职要求、技能和经验要求…\n\n越完整的 JD，越有针对性的面试。'
+                  '粘贴招聘 JD，或选择岗位自动生成'
                 }
               />
               <span className="field-footer">
                 <span>
                   <Sparkles size={12} />
-                  选择岗位后自动填充 JD，多岗位合并；可按目标职位自由修改
+                  自动生成的 JD 可编辑
                 </span>
                 <span>{job.jd_text.length.toLocaleString()} / 30,000</span>
               </span>
             </label>
             <label className="field">
               个人简历
-              <span className="optional">选填 · 有助于针对项目经历提问</span>
+              <span className="optional">选填</span>
             </label>
             {mode === 'demo' ? (
               <div className="upload-disabled">
                 <LockKeyhole size={19} />
-                <span>简历上传在真实后端模式下使用，演示模式不收集简历文件</span>
+                <span>演示模式暂不支持上传简历</span>
               </div>
             ) : (
               <ResumeLibrary selectedId={resumeId} onSelect={setResumeId} onBusy={setUploading} />
@@ -307,8 +304,7 @@ export default function NewInterview() {
             <div className="form-section-heading">
               <span className="step-circle">02</span>
               <div>
-                <h2>选择你的练习方式</h2>
-                <p>按自己的节奏，找到适合你的挑战</p>
+                <h2>面试设置</h2>
               </div>
               <Sparkles size={20} />
             </div>
@@ -319,13 +315,13 @@ export default function NewInterview() {
                   {
                     mode: 'TEXT',
                     icon: MessageSquare,
-                    caption: '专注思考，沉淀回答',
+                    caption: '文字作答',
                   },
-                  { mode: 'VOICE', icon: Mic, caption: '连续对话，全程录音' },
+                  { mode: 'VOICE', icon: Mic, caption: '连续对话 · 录音' },
                   {
                     mode: 'VIDEO',
                     icon: Video,
-                    caption: '数字人对话，分屏录像',
+                    caption: '数字人对话 · 录像',
                   },
                 ] as const
               ).map(({ mode: m, icon: Icon, caption }) => (
@@ -372,10 +368,7 @@ export default function NewInterview() {
                   ))}
                 </AppSelect>
               </label>
-              <div className="field">
-                <span>提问节奏</span>
-                <p className="muted">根据剩余时间自动调整题数，优先围绕最近两家公司的经历展开。</p>
-              </div>
+
               <label className="field">
                 面试语言
                 <AppSelect
@@ -420,13 +413,12 @@ export default function NewInterview() {
               />
               <div>
                 <strong>允许 AI 动态追问</strong>
-                <p>围绕你的回答深入交流，接近真实面试体验</p>
               </div>
             </label>
           </section>
           <div className="mobile-plan-summary">
             <strong>
-              {modeLabels[config.mode]} · {config.duration_minutes} 分钟 · 题数随时间调整
+              {modeLabels[config.mode]} · {config.duration_minutes} 分钟
             </strong>
             <span>
               本次预占 1 次{creditLabels[config.mode]}面试 · 可用{' '}
@@ -450,12 +442,12 @@ export default function NewInterview() {
                 }
               }}
             />
-            <span>我同意使用以上岗位、可选简历和回答内容进行 AI 面试处理。可在个人中心查看和撤回授权。</span>
+            <span>我同意使用以上岗位、简历和回答进行 AI 面试分析。</span>
           </label>
           {error !== null && <ErrorState error={error} />}
           {creationIssue === 'quota' && (
             <div className="info-banner">
-              <span>可继续已有面试，或取消尚未开始的面试释放预占额度。</span>
+              <span>可继续已有面试，或取消未开始的面试释放次数。</span>
               <Link className="text-link" to="/history">
                 查看面试记录
               </Link>
@@ -483,24 +475,22 @@ export default function NewInterview() {
             {busy
               ? phase
               : uploading
-                ? '简历正在上传并解析，完成后即可创建面试。'
+                ? '简历处理中，请稍候…'
                 : !agreed
-                  ? '创建前，请先勾选上方 AI 面试处理授权。'
+                  ? ''
                   : (user ? availableCredits(user, config.mode) : 1) < 1
-                    ? '当前显示无可用额度，点击创建会重新核对最新额度。'
-                    : '已准备好，点击创建专属面试即可继续。'}
+                    ? '当前无可用次数，创建时将重新核对。'
+                    : ''}
           </p>
         </form>
         <aside className="create-summary">
           <div className="panel summary-panel">
-            <span className="summary-kicker">YOUR INTERVIEW PLAN</span>
-            <h3>一次专属于你的练习</h3>
+            <h3>本次面试</h3>
             <div className="summary-target">
               <span>
                 <Sparkles size={23} />
               </span>
               <strong>{job.job_title || '你的目标岗位'}</strong>
-              <small>有目标，练习才更有方向</small>
             </div>
             <dl>
               <div>
@@ -512,8 +502,8 @@ export default function NewInterview() {
                 <dd>{config.duration_minutes} 分钟</dd>
               </div>
               <div>
-                <dt>提问数量</dt>
-                <dd>随剩余时间调整</dd>
+                <dt>题数</dt>
+                <dd>按时长调整</dd>
               </div>
               <div>
                 <dt>面试难度</dt>
@@ -526,7 +516,7 @@ export default function NewInterview() {
             </dl>
             <p className="summary-credits">
               当前可用于{creditLabels[config.mode]}面试{' '}
-              <b>{user ? availableCredits(user, config.mode) : '—'}</b> 次 · 创建时预占，开始后扣除
+              <b>{user ? availableCredits(user, config.mode) : '—'}</b> 次 · 开始后扣除
             </p>
             <Link className="text-link" to="/billing">
               购买练习权益
@@ -534,10 +524,10 @@ export default function NewInterview() {
             </Link>
           </div>
           <div className="privacy-note">
-            <ShieldCheck size={20} />
+            <ShieldCheck size={16} />
             <div>
-              <strong>安心准备，放心表达</strong>
-              <p>简历和回答仅用于你授权的面试训练。你可以随时查看和删除自己的数据。</p>
+              <strong>隐私与授权</strong>
+              <p>内容仅用于面试训练，可查看和删除。</p>
               <Link to="/profile">
                 了解隐私与授权
                 <ChevronRight size={13} />
@@ -563,7 +553,7 @@ export default function NewInterview() {
           >
             <header>
               <div>
-                <span>选择你的方向</span>
+                <span>最多选择 3 个岗位</span>
                 <h2 id="job-picker-title">选择目标岗位</h2>
               </div>
               <button
@@ -693,7 +683,7 @@ export default function NewInterview() {
                   </button>
                 ))}
                 {!savedJobOptions.length && !leafOptions.length && (
-                  <div className="job-picker-empty">没有匹配的岗位，可以切换职能分类或使用自定义岗位。</div>
+                  <div className="job-picker-empty">暂无匹配岗位，可自定义。</div>
                 )}
               </div>
             </div>

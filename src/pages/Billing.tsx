@@ -33,7 +33,7 @@ import {
   creditsText,
   sameCredits,
 } from '../features/billing/credits';
-import { groupProducts } from '../features/billing/catalog';
+import { purchaseGroups } from '../features/billing/catalog';
 import { VipUpgradeCard } from '../features/billing/VipUpgrade';
 import '../styles/question-practice.css';
 import '../styles/billing-compact.css';
@@ -59,7 +59,7 @@ export default function Billing() {
   const userId = userStorageKey(user);
   const [page, setPage] = useState(1);
   const [billingTab, setBillingTab] = useState('products');
-  const [productGroup, setProductGroup] = useState('VIP');
+  const [productGroup, setProductGroup] = useState('TRAINING');
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [phase, setPhase] = useState<PaymentPhase>('review');
   const [submitting, setSubmitting] = useState(false);
@@ -91,17 +91,7 @@ export default function Billing() {
   const canPay =
     (catalog.data?.mock_payment_enabled ??
       catalog.data?.development_mock_payment) === true;
-  const vipProducts = (catalog.data?.items || []).filter(
-    (product) => (product.vip_days || 0) > 0,
-  );
-  const productGroups = [
-    ...(vipProducts.length
-      ? [{ kind: 'VIP', label: 'VIP会员', items: vipProducts }]
-      : []),
-    ...groupProducts(
-      (catalog.data?.items || []).filter((product) => !product.vip_days),
-    ),
-  ];
+  const productGroups = purchaseGroups(catalog.data?.items || []);
   const activeProductGroup = productGroups.some(
     (group) => group.kind === productGroup,
   )
@@ -140,6 +130,7 @@ export default function Billing() {
     if (me.status === 'rejected' || entitlement.status === 'rejected')
       setSyncError(new Error('购买已成功，部分权益信息暂未刷新，请重试同步。'));
     await queryClient.invalidateQueries({ queryKey: ['orders', userId] });
+    await queryClient.invalidateQueries({ queryKey: ['billing-products', userId] });
   }
   async function purchased(order: BillingOrder, product: Product) {
     setCheckout({ product, order });
@@ -220,7 +211,6 @@ export default function Billing() {
           <h2>
             <Gift size={18} /> 邀请奖励到账记录
           </h2>
-          <p>好友完成注册或达到邀请奖励门槛后发放的权益</p>
         </div>
       </div>
       {usage.isPending ? (
@@ -286,7 +276,7 @@ export default function Billing() {
       ) : !orders.data.items.length ? (
         <div className="billing-orders-empty">
           <ReceiptText size={29} />
-          <p>还没有购买记录，选一个适合你的练习套餐吧。</p>
+          <p>暂无购买记录</p>
         </div>
       ) : (
         <div className="billing-order-list">
@@ -362,8 +352,7 @@ export default function Billing() {
     <section aria-label="选择权益套餐">
       <div className="billing-section-heading">
         <div>
-          <h2>选择适合你的权益</h2>
-          <p>按类型切换套餐，购买前可核对价格与权益明细</p>
+          <h2>选择套餐</h2>
         </div>
         <span className="tag">次数按需购买</span>
       </div>
@@ -403,8 +392,9 @@ export default function Billing() {
                       >
                         <div className="billing-product-top">
                           <Package size={23} />
+                          {product.new_user_only && <span className="tag">新用户首单 · 注册{product.new_user_window_days || 7}天内</span>}
                           {product.code === 'PACK_10' && (
-                            <span className="tag">循序练习</span>
+                            <span className="tag">推荐 · 30天冲刺</span>
                           )}
                         </div>
                         <h3>{product.name}</h3>
@@ -418,20 +408,23 @@ export default function Billing() {
                           <span> / 份</span>
                         </div>
                         <small>
-                          {product.credits
-                            ? `每次 ${money(product.amount_minor / product.credits, product.currency)}`
+                          {product.credits > 0
+                            ? product.vip_days
+                              ? `VIP ${product.vip_days} 天 · 面试次数长期有效`
+                              : product.interview_credits ? '按标注类型使用 · 次数长期有效' : '可任选文字、语音或视频 · 次数长期有效'
                             : '有效期内解锁全部已发布真题'}
                         </small>
 
+                        {product.purchase_restriction && <p className="muted" role="status">{product.purchase_restriction}</p>}
                         <button
                           className={`btn ${product.code === 'PACK_10' ? 'primary' : 'secondary'} full`}
-                          disabled={!canPay || submitting}
+                          disabled={!canPay || submitting || product.can_purchase === false}
                           onClick={() => openCheckout(product)}
                         >
                           <Sparkles size={16} />
-                          {product.vip_days
-                            ? '购买 VIP 权益'
-                            : `购买 ${product.credits} 次权益`}
+                          {product.can_purchase === false ? '暂不符合购买资格' : product.credits > 0
+                            ? product.vip_days ? '购买训练包' : `补充 ${product.credits} 次面试`
+                            : '开通真题VIP'}
                           <ArrowRight size={16} />
                         </button>
                       </article>
@@ -451,7 +444,7 @@ export default function Billing() {
         <p className="muted">暂无可购买的权益套餐。</p>
       )}
       <p className="billing-shared-benefits">
-        模拟面试套餐均含岗位定制提问与面试复盘；VIP可解锁全部已发布真题。
+        面试次数长期有效；VIP 按标注天数生效。不自动续费，不按月补发次数。
       </p>
       {canPay && (
         <p className="billing-compact-payment-note">
@@ -464,9 +457,8 @@ export default function Billing() {
   return (
     <div className="billing-page">
       <PageHeading
-        eyebrow="MAKE ROOM FOR YOUR NEXT OPPORTUNITY"
+
         title="我的权益"
-        description="选择适合自己的练习计划，为下一次面试多一份准备。"
       />
       <VipUpgradeCard />
       <section className="panel billing-overview" aria-label="当前面试权益">
@@ -592,6 +584,7 @@ export default function Billing() {
                   </dd>
                 </div>
               </dl>
+              {(receipt ?? checkout.product).new_user_only && <p className="billing-payment-note">仅注册{(receipt ?? checkout.product).new_user_window_days || 7}天内且从未成功支付的用户首单可购，退款不恢复资格。</p>}
               <p className="billing-payment-label">支付方式</p>
               <div className="billing-payment selected">
                 <CreditCard size={20} />

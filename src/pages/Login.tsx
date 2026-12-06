@@ -162,7 +162,7 @@ export default function Login() {
               <source src="/media/ai-interview-intro-v5.mp4" type="video/mp4" />
               你的浏览器暂不支持视频播放，可直接开始面试体验。
             </video>
-            <figcaption>从简历理解到面试复盘，了解你的专属 AI 面试陪练</figcaption>
+            <figcaption>了解 AI 面试官</figcaption>
           </figure>
           <h1>
             下一次面试，
@@ -170,12 +170,10 @@ export default function Login() {
             从容开场。
           </h1>
           <p>
-            把每一次练习，变成向理想工作
-            <br />
-            更进一步的底气。
+            练习真实面试，获得针对性反馈。
           </p>
           <div className="login-features">
-            {['真实场景练习', '有据可循的反馈', '随时开始，反复进步'].map((t) => (
+            {['岗位定制', '动态追问', '面试复盘'].map((t) => (
               <span key={t}>
                 <Check size={16} />
                 {t}
@@ -189,7 +187,6 @@ export default function Login() {
         <div className="login-form">
           <span className="section-kicker">YOUR NEXT CHAPTER</span>
           <h2>欢迎来到AI面试官</h2>
-          <p className="muted">为理想的下一站，做一次充分准备。</p>
           <div className="email-auth-tabs" role="tablist" aria-label="登录方式">
             <button
               type="button"
@@ -370,19 +367,19 @@ export default function Login() {
                 </button>
                 <p id="auth-submit-hint" className="auth-submit-hint" role="status">
                   {!agreed
-                    ? '请先勾选同意用户协议与隐私政策。'
+                    ? ''
                     : authMode !== 'login' &&
                         (!emailCode.challengeId || emailCode.destination !== email.trim().toLowerCase())
-                      ? '注册或重置密码前，请先发送当前邮箱的验证码。'
+                      ? '请先获取邮箱验证码。'
                       : authMode !== 'login' && emailOtp.length !== 6
                         ? '请输入收到的 6 位邮箱验证码。'
                         : authMode !== 'login' && password !== passwordConfirmation
                           ? '请确认两次输入的密码一致。'
                           : authMode === 'login'
-                            ? '填写邮箱和密码后即可登录。'
+                            ? ''
                             : authMode === 'register' && emailCode.mockCode
-                              ? '信息已就绪，将使用测试验证码创建账号。'
-                              : '信息已就绪，提交后将验证邮箱并创建账号。'}
+                              ? '将使用测试验证码注册。'
+                              : ''}
                 </p>
                 {authError !== null && <ErrorState error={authError} />}
                 {authMode === 'login' && (
@@ -411,7 +408,7 @@ export default function Login() {
                 >
                   <div className="dev-notice">
                     <FlaskConical size={17} />
-                    <span>真实后端登录 · 面试记录保存到服务器</span>
+                    <span>体验账号 · 记录保存到服务器</span>
                   </div>
                   <label className="field">
                     测试账号标识
@@ -444,7 +441,7 @@ export default function Login() {
                 <>
                   {agreement}
                   <p className="production-login-note">
-                    可先体验文字面试流程，使用邮箱注册后可保存完整面试记录。
+                    可体验文字面试，注册后保存完整记录。
                   </p>
                 </>
               )}
@@ -460,7 +457,7 @@ export default function Login() {
                 体验文字面试演示
                 <ArrowRight size={17} />
               </button>
-              <p className="demo-login-note">此入口只体验本地流程，不调用后端接口。</p>
+              <p className="demo-login-note">仅在当前浏览器保存演示记录。</p>
               {error !== null && <ErrorState error={error} />}
             </div>
           )}

@@ -14,7 +14,7 @@ test('FastAPI 权益购买：真实订单、模拟成功回调、权益持久化
   await page.getByLabel('你的称呼').fill('权益购买验收');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: '进入我的练习空间' }).click();
-  await expect(page.getByText('真实后端已连接', { exact: true })).toBeVisible();
+  await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
   const token = await page.evaluate(
     () => JSON.parse(sessionStorage.getItem('interview-session')!).state.token as string,
   );

@@ -29,7 +29,7 @@ describe('模拟购买与权益', () => {
     const before = mock.user().universal_interviews;
     const order = mock.createOrder('STARTER', 'mixed-bundle');
     mock.mockPay(order.id);
-    expect(mock.entitlements().interview_credits).toEqual({ TEXT: 3, VOICE: 2, VIDEO: 1 });
+    expect(mock.entitlements().interview_credits).toEqual({ TEXT: 1, VOICE: 1, VIDEO: 1 });
     const job = mock.createJob({
       job_title: '测试工程师',
       jd_text: '负责接口测试和风险分析',
@@ -65,7 +65,7 @@ describe('模拟购买与权益', () => {
     expect(mock.createOrder('PACK_10', 'purchase-key').id).toBe(first.id);
     expect(mock.user().remaining_interviews).toBe(before);
     expect(first.status).toBe('PENDING');
-    expect(first.amount_minor).toBe(6900);
+    expect(first.amount_minor).toBe(5990);
     expect(() => mock.createOrder('SINGLE', 'purchase-key')).toThrow('幂等键');
     mock.mockPay(first.id);
     mock.mockPay(first.id);

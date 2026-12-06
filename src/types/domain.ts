@@ -35,6 +35,10 @@ export interface User {
   phone_verified?: boolean;
 }
 export interface Product {
+  new_user_only?: boolean;
+  new_user_window_days?: number;
+  can_purchase?: boolean;
+  purchase_restriction?: string | null;
   vip_days?: number;
   code: string;
   kind?: 'SINGLE' | 'MONTH' | 'QUARTER' | 'YEAR' | 'PACK';
@@ -44,6 +48,9 @@ export interface Product {
   interview_credits?: ModeCredits | null;
   currency: string;
   version?: number;
+  original_minor?: number;
+  validity_days?: number;
+  description?: string;
 }
 export interface ProductCatalog {
   items: Product[];
@@ -74,6 +81,8 @@ export interface UsageRecord {
   created_at: string;
 }
 export interface BillingOrder {
+  new_user_only?: boolean;
+  new_user_window_days?: number;
   vip_days?: number;
   id: string;
   product_code: string;

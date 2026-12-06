@@ -101,7 +101,7 @@ test('邮箱验证码注册、邀请奖励、头像昵称及邮箱密码修改�
   await page.getByRole('button', { name: '使用邮箱登录', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.reload();
-  await expect(page.getByRole('heading', { name: /准备好更进一步/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /开始练习吧/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

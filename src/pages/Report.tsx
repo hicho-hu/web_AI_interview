@@ -120,12 +120,12 @@ export default function ReportPage() {
             {item?.status === 'REPORT_FAILED'
               ? '报告生成遇到了问题'
               : item?.status === 'FINISHING'
-                ? '正在整理你的每一次表达'
-                : '这场面试还没有报告'}
+                ? '正在生成报告…'
+                : '暂无报告'}
           </h1>
           <p>
             {item?.status === 'FINISHING'
-              ? 'AI 正在分析回答、整理证据与改进建议，完成后自动显示。'
+              ? '可离开页面，稍后查看。'
               : '报告会在面试结束后生成。'}
           </p>
           {item?.status === 'FINISHING' ? (
@@ -215,8 +215,7 @@ export default function ReportPage() {
     <section className="panel sim-dimensions-tab">
       <div className="panel-heading">
         <div>
-          <h2>能力维度分析</h2>
-          <p>评分、点评与回答证据集中展示。</p>
+          <h2>能力分析</h2>
         </div>
       </div>
       <div className="sim-dimension-layout">
@@ -255,7 +254,6 @@ export default function ReportPage() {
       <div className="panel-heading">
         <div>
           <h2>逐题复盘</h2>
-          <p>一次聚焦一道题，查看完整提问、回答和点评。</p>
         </div>
         <span className="tag">{turns.length} 轮回答</span>
       </div>
@@ -316,7 +314,7 @@ export default function ReportPage() {
                       className: 'positive',
                     },
                     {
-                      label: '可以更进一步',
+                      label: '待改进',
                       values: review.weaknesses,
                       className: 'improve',
                     },
@@ -372,7 +370,7 @@ export default function ReportPage() {
   const advice = (
     <div className="report-advice-grid sim-advice-tab">
       <section className="panel advice-panel">
-        <h2>你的优势与提升空间</h2>
+        <h2>优势与不足</h2>
         {report.strengths.length > 0 && (
           <>
             <h4>继续保持</h4>
@@ -391,7 +389,7 @@ export default function ReportPage() {
         </ul>
       </section>
       <section className="panel advice-panel next-practice">
-        <h2>下一次练习的重点</h2>
+        <h2>练习重点</h2>
         <ul>
           {report.recommendations.map((text, index) => (
             <li key={index}>{text}</li>

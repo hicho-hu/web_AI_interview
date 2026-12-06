@@ -18,6 +18,7 @@ import { ApiError } from './client';
 import { randomUUID } from '../utils/uuid';
 import { defaultConfig } from '../features/interviews/schema';
 import { demoCatalog } from '../features/billing/demoCatalog';
+import { demoEligibility } from '../features/billing/eligibility';
 import { availableCredits, creditLabels, creditModes, emptyCredits } from '../features/billing/credits';
 
 const names = ['岗位相关性', '结构逻辑', '专业深度', '案例证据', '问题解决', '表达清晰度'];
@@ -162,7 +163,10 @@ function stopClock(db: DemoData, item: Interview) {
 }
 export const mock = {
   user: () => read().user,
-  products: () => structuredClone(demoCatalog),
+  products: () => {
+    const db = read();
+    return { ...structuredClone(demoCatalog), items: demoCatalog.items.map(product => ({ ...product, ...demoEligibility(db.user, db.orders, product) })) };
+  },
   entitlements: () => {
     const db = read(),
       reserved = emptyCredits();
@@ -194,12 +198,18 @@ export const mock = {
     }
     const product = demoCatalog.items.find((item) => item.code === productCode);
     if (!product) throw new ApiError('套餐不存在', 'PRODUCT_NOT_FOUND', undefined, 404);
+    const eligibility = demoEligibility(db.user, db.orders, product);
+    if (!eligibility.can_purchase) throw new ApiError(eligibility.purchase_restriction!, 'BILLING_NEW_USER_ONLY', undefined, 403);
+    const pending = product.new_user_only ? db.orders.find(item => item.product_code === productCode && item.status === 'PENDING') : undefined;
+    if (pending) { db.orderKeys[key] = pending.id; save(db); return pending; }
     const order: BillingOrder = {
       id: id(),
       product_code: product.code,
       amount_minor: product.amount_minor,
       credits: product.credits,
       vip_days: product.vip_days || 0,
+      new_user_only: product.new_user_only || false,
+      new_user_window_days: product.new_user_window_days || 7,
       interview_credits: product.interview_credits ? { ...product.interview_credits } : null,
       currency: product.currency,
       status: 'PENDING',
@@ -218,6 +228,8 @@ export const mock = {
     if (!['PENDING', 'PAID'].includes(order.status))
       throw new ApiError('订单不可支付', 'BILLING_INVALID_STATE', undefined, 409);
     if (order.status === 'PENDING') {
+      const eligibility = demoEligibility(db.user, db.orders, { new_user_only: order.new_user_only ?? (order.product_code === 'T_3' || (order.product_code === 'STARTER' && order.vip_days === 7)), new_user_window_days: order.new_user_window_days ?? 7 });
+      if (!eligibility.can_purchase) throw new ApiError(eligibility.purchase_restriction!, 'BILLING_NEW_USER_ONLY', undefined, 403);
       order.status = 'PAID';
       order.paid_at = now();
       if (order.vip_days) {

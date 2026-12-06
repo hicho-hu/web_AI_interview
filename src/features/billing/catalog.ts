@@ -25,3 +25,17 @@ export function groupProducts(products: Product[]) {
     }))
     .filter((group) => group.items.length > 0);
 }
+
+
+// Training bundles stay together even when they include VIP access.
+export function purchaseGroups(products: Product[]) {
+  const definitions = [
+    { kind: 'TRAINING', label: '求职训练包', matches: (p: Product) => p.credits > 0 && (p.kind !== 'SINGLE' || !!p.vip_days) },
+    { kind: 'VIP', label: '真题VIP', matches: (p: Product) => p.credits === 0 && (p.vip_days || 0) > 0 },
+    { kind: 'SINGLE', label: '按次补充', matches: (p: Product) => p.credits > 0 && p.kind === 'SINGLE' && !p.vip_days },
+  ];
+  return definitions.map(({ kind, label, matches }) => ({
+    kind, label,
+    items: products.filter(matches).sort((a, b) => a.amount_minor - b.amount_minor || a.code.localeCompare(b.code)),
+  })).filter(group => group.items.length > 0);
+}

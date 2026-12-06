@@ -10,12 +10,10 @@ import {
   ChevronRight,
   Clock3,
   FileText,
-  Lightbulb,
   MessageSquare,
   Mic,
   Plus,
   Sparkles,
-  Target,
   TrendingUp,
   Trophy,
   Video,
@@ -40,7 +38,6 @@ export default function Dashboard() {
       label: '累计模拟面试',
       value: items.length,
       unit: '场',
-      caption: '每一次开口，都是积累',
       icon: MessageSquare,
       color: 'blue',
     },
@@ -48,7 +45,6 @@ export default function Dashboard() {
       label: '平均综合评分',
       value: average ?? '—',
       unit: '分',
-      caption: scores.length ? `基于 ${scores.length} 份有效评分报告` : '完成首场面试后解锁',
       icon: Trophy,
       color: 'orange',
     },
@@ -56,7 +52,6 @@ export default function Dashboard() {
       label: '累计练习时长',
       value: minutes,
       unit: '分钟',
-      caption: '把准备，变成你的底气',
       icon: Clock3,
       color: 'purple',
     },
@@ -64,7 +59,6 @@ export default function Dashboard() {
       label: '已完成的面试',
       value: finished.length,
       unit: '场',
-      caption: '复盘让每一次练习更有价值',
       icon: TrendingUp,
       color: 'green',
     },
@@ -72,9 +66,7 @@ export default function Dashboard() {
   return (
     <div className="dashboard">
       <PageHeading
-        eyebrow="LET’S MAKE PROGRESS"
-        title={`${user?.nickname || '你好'}，准备好更进一步了吗？`}
-        description="每一次认真练习，都在为下一次机会积蓄底气。"
+        title={`${user?.nickname || '你好'}，开始练习吧`}
       >
         <span className="today">
           <CalendarDays size={16} />
@@ -85,16 +77,15 @@ export default function Dashboard() {
         <div className="hero-copy">
           <span className="hero-tag">
             <span />
-            你的下一次精彩回答，从这里开始
+            AI 面试陪练
           </span>
           <h2>
-            让面试的每一步，
+            下一次面试，
             <br />
-            都更有把握。
+            多一点底气。
           </h2>
           <p>
-            还原真实面试场景，围绕目标岗位深入提问。
-            <br className="desktop-break" />让 AI 陪你练习，用专业反馈看见进步。
+            围绕目标岗位提问，练习后获得复盘建议。
           </p>
           <Link className="btn primary hero-button" to="/interviews/new">
             <Plus size={18} />
@@ -142,7 +133,7 @@ export default function Dashboard() {
               <Check size={17} />
             </span>
             <div>
-              <b>每一次练习，都有收获</b>
+              <b>回答已记录</b>
               <div className="art-wave">
                 {[6, 13, 9, 20, 14, 25, 18, 12, 22, 16, 8, 14, 10, 5].map((h, i) => (
                   <i key={i} style={{ height: h }} />
@@ -155,7 +146,7 @@ export default function Dashboard() {
         </div>
       </section>
       <section className="stats-grid" aria-label="练习统计">
-        {stats.map(({ label, value, unit, caption, icon: Icon, color }) => (
+        {stats.map(({ label, value, unit, icon: Icon, color }) => (
           <div className="stat-card" key={label}>
             <div className="stat-top">
               <span>{label}</span>
@@ -167,7 +158,6 @@ export default function Dashboard() {
               {history.isPending ? '—' : value}
               <small>{unit}</small>
             </div>
-            <p>{caption}</p>
           </div>
         ))}
       </section>
@@ -176,7 +166,6 @@ export default function Dashboard() {
           <div className="panel-heading">
             <div>
               <h2>最近的面试</h2>
-              <p>回顾每一次表达，发现下一步的方向</p>
             </div>
             <Link className="text-link" to="/history">
               查看全部
@@ -193,26 +182,13 @@ export default function Dashboard() {
             <Empty />
           )}
         </section>
-        <aside className="panel tips-panel">
-          <div className="tips-heading">
-            <span>
-              <Lightbulb size={18} />
-            </span>
-            <h2>让练习更有效</h2>
-            <span className="mini-label">面试锦囊</span>
-          </div>
+        <details className="panel tips-panel copy-details">
+          <summary>答题技巧</summary>
           <div className="tip-body">
-            <span className="tip-number">01 / PREPARATION</span>
             <h3>
-              用 STAR 法则，
-              <br />
-              讲好你的项目故事。
+              用 STAR 组织回答
             </h3>
-            <p>
-              从背景、任务、行动到结果，
-              <br />
-              让经历有结构，让价值被看见。
-            </p>
+
             <div className="star-steps">
               {[
                 ['S', '背景'],
@@ -228,17 +204,16 @@ export default function Dashboard() {
             </div>
           </div>
           <Link to="/interviews/new" className="tips-link">
-            带着真实经历，试着回答
+            开始练习
             <ArrowRight size={15} />
           </Link>
-        </aside>
+        </details>
       </div>
       <div className="dashboard-lower">
         <section className="panel growth-panel">
           <div className="panel-heading">
             <div>
-              <h2>看见你的成长</h2>
-              <p>持续练习，把进步变成一条看得见的曲线</p>
+              <h2>评分趋势</h2>
             </div>
             <span className="chart-legend">
               <i />
@@ -249,18 +224,12 @@ export default function Dashboard() {
             <TrendChart items={items} />
           </Suspense>
         </section>
-        <section className="panel steps-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>三步，开启你的下一章</h2>
-              <p>从有准备，到有把握</p>
-            </div>
-            <Target size={20} className="muted" />
-          </div>
+        <details className="panel steps-panel copy-details">
+          <summary>使用指南</summary>
           {[
-            { icon: FileText, title: '告诉我们你的目标', text: '粘贴岗位 JD，可选上传个人简历' },
-            { icon: Mic, title: '和 AI 认真聊一场', text: '文字、语音或视频，按你的节奏练习' },
-            { icon: ArrowDownToLine, title: '把反馈变成下一步', text: '复盘回答，找到值得强化的能力' },
+            { icon: FileText, title: '选择岗位', text: '填写 JD，可选关联简历' },
+            { icon: Mic, title: '完成面试', text: '选择文字、语音或视频作答' },
+            { icon: ArrowDownToLine, title: '查看复盘', text: '了解优势与改进建议' },
           ].map(({ icon: Icon, title, text }, i) => (
             <div className="guide-step" key={title}>
               <span>
@@ -289,9 +258,8 @@ export default function Dashboard() {
               <Video size={13} />
               视频
             </span>
-            <span className="muted">选择适合你的练习方式</span>
           </div>
-        </section>
+        </details>
       </div>
     </div>
   );

@@ -20,7 +20,7 @@ test('真实后端请求：登录、用户信息、历史记录均通过 Vite �
   await page.getByLabel('你的称呼').fill('后端连接验证');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: '进入我的练习空间' }).click();
-  await expect(page.getByText('真实后端已连接', { exact: true })).toBeVisible();
+  await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
   await expect
     .poll(() => responses.some((r) => r.path.startsWith('/api/v1/interviews?') && r.status === 200))
     .toBe(true);
@@ -80,7 +80,7 @@ test('FastAPI：独立测试账号、授权、创建、文字回答、服务端�
   await page.getByRole('link', { name: '面试记录', exact: true }).click();
   await page.getByRole('button', { name: '删除 React 前端工程师 · 自动验证 面试', exact: true }).click();
   await page.getByRole('button', { name: '确认删除', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '你的下一次进步，从这里开始' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '暂无面试记录' })).toBeVisible();
   await page.getByRole('link', { name: '个人中心', exact: true }).click();
   await page.getByRole('button', { name: '申请删除', exact: true }).click();
   await page.getByPlaceholder('删除我的数据').fill('删除我的数据');

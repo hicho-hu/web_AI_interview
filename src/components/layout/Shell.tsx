@@ -131,9 +131,8 @@ export default function Shell() {
               <span className="quota-icon">
                 <Sparkles size={17} />
               </span>
-              <strong>每一次练习，都更进一步</strong>
+              <strong>我的练习次数</strong>
             </div>
-            <p>为下一次机会，做好充分准备。</p>
             <div className="quota-amount">
               <span>剩余练习次数</span>
               <b>
@@ -197,10 +196,10 @@ export default function Shell() {
               {mode === 'demo'
                 ? '本地演示 · 未连接后端'
                 : me.isError
-                  ? '后端连接异常'
+                  ? '服务连接异常'
                   : me.isSuccess
-                    ? '真实后端已连接'
-                    : '正在连接后端…'}
+                    ? '服务已连接'
+                    : '连接中…'}
             </span>
             <span className="topbar-separator" />
             <button className="topbar-profile" onClick={() => navigate('/profile')}>
@@ -213,7 +212,7 @@ export default function Shell() {
         {mode === 'demo' && (
           <div className="demo-ribbon">
             <FlaskConical size={14} />
-            <span>当前为本地演示，不向后端发送业务请求，记录仅保存在此浏览器。</span>
+            <span>演示模式 · 记录仅存本机</span>
             <button type="button" onClick={connectBackend}>
               {devLoginEnabled ? '连接真实后端' : '返回登录页'}
               <ArrowUpRight size={12} />
@@ -224,10 +223,10 @@ export default function Shell() {
           <Outlet />
         </main>
         <footer className="footer">
-          <span>© {new Date().getFullYear()} AI面试官 · 让每一次面试，都更有准备</span>
+          <span>© {new Date().getFullYear()} AI面试官</span>
           <span>
             <ShieldCheck size={13} />
-            你的经历，始终属于你
+            <Link to="/profile">隐私与授权</Link>
           </span>
         </footer>
       </div>

@@ -30,11 +30,13 @@ export function creditsText(product: {
 }
 
 export function sameCredits(
-  first: { credits: number; interview_credits?: ModeCredits | null; vip_days?: number },
-  second: { credits: number; interview_credits?: ModeCredits | null; vip_days?: number },
+  first: { credits: number; interview_credits?: ModeCredits | null; vip_days?: number; new_user_only?: boolean; new_user_window_days?: number },
+  second: { credits: number; interview_credits?: ModeCredits | null; vip_days?: number; new_user_only?: boolean; new_user_window_days?: number },
 ) {
   return (
     first.credits === second.credits &&
+    !!first.new_user_only === !!second.new_user_only &&
+    (first.new_user_window_days ?? 7) === (second.new_user_window_days ?? 7) &&
     (first.vip_days ?? 0) === (second.vip_days ?? 0) &&
     !!first.interview_credits === !!second.interview_credits &&
     creditModes.every((mode) => first.interview_credits?.[mode] === second.interview_credits?.[mode])

@@ -146,9 +146,8 @@ export default function Profile() {
   return (
     <div>
       <PageHeading
-        eyebrow="YOUR SPACE. YOUR CONTROL."
+
         title="个人中心"
-        description="管理你的账号、授权与数据，安心开始每一次练习。"
       />
       <p className="muted mono" aria-label="用户 UID">
         UID {user?.uid || '—'}
@@ -223,7 +222,7 @@ export default function Profile() {
               </span>
               <span className="profile-disclosure-title">
                 <strong>隐私与授权</strong>
-                <small>查看和修改内容使用授权 · 政策 V{consents.data?.policy_version || '—'}</small>
+                <small>政策 V{consents.data?.policy_version || '—'}</small>
               </span>
               <span className="profile-disclosure-action">管理</span>
               <ChevronDown className="profile-disclosure-chevron" size={18} />
@@ -271,7 +270,7 @@ export default function Profile() {
               </span>
               <span className="profile-disclosure-title">
                 <strong>我的简历</strong>
-                <small>上传、查看和删除简历 · 面试时直接选择</small>
+                <small>上传与管理简历</small>
               </span>
               <span className="profile-disclosure-action">查看</span>
               <ChevronDown className="profile-disclosure-chevron" size={18} />
@@ -353,7 +352,7 @@ export default function Profile() {
             <span className="advice-icon">
               <Sparkles size={22} />
             </span>
-            <h3>准备好下一次进步</h3>
+            <h3>我的权益</h3>
             <p>当前剩余练习次数</p>
             <div className="quota-big">
               {user?.remaining_interviews ?? '—'}
@@ -378,23 +377,20 @@ export default function Profile() {
               )}
               每次使用对应面试类型的 1 次额度。
               <br />
-              未开始的面试取消后由后端释放预占。
+              取消未开始的面试可退回预占次数。
             </p>
             <Link className="btn primary full" to="/billing">
               <Sparkles size={16} />
               购买练习权益
             </Link>
           </div>
-          <div className="profile-environment">
+          {mode === 'demo' && <div className="profile-environment">
             <FlaskConical size={20} />
-            <h3>{mode === 'demo' ? '本地演示模式' : '本地开发环境'}</h3>
+            <h3>演示模式</h3>
             <p>
-              {mode === 'demo'
-                ? '演示记录仅保存于当前浏览器。演示报告不对真实能力进行评分。'
-                : '连接已配置的 FastAPI。AI 是否为模拟服务以报告中的标记为准。权益可通过模拟支付购买，不产生真实扣款。'}
+              演示数据仅存本机，报告不代表真实能力。
             </p>
-            <p>网页微信扫码登录需要独立后端身份服务。</p>
-          </div>
+          </div>}
           <button className="btn secondary full" onClick={() => void logout()}>
             <LogOut size={16} />
             退出登录

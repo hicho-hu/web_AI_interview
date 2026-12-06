@@ -45,9 +45,8 @@ export default function Invitations() {
   return (
     <div className="invitations-page">
       <PageHeading
-        eyebrow="BETTER TOGETHER"
-        title="邀请好友，一起更进一步"
-        description="把你的专属邀请链接分享给朋友，让每一次认真准备都有回响。"
+
+        title="邀请好友"
       />
       {mode === 'demo' ? (
         <div className="info-banner">
@@ -66,7 +65,7 @@ export default function Invitations() {
               </span>
               <p className="section-kicker">YOUR INVITATION CODE</p>
               <h2>{data.code}</h2>
-              <p>好友通过链接验证邮箱并成功注册，即计为一名有效邀请。</p>
+              <p>好友通过链接验证邮箱并注册后，计为有效邀请。</p>
               <div className="invitation-link">
                 <input
                   aria-label="专属邀请链接"
@@ -144,7 +143,7 @@ export default function Invitations() {
                   </div>
                 ))
               ) : (
-                <p className="muted">邀请奖励发放后，会显示在这里。</p>
+                <p className="muted">暂无奖励记录</p>
               )}
             </section>
             <section className="panel invitation-history">
@@ -161,7 +160,7 @@ export default function Invitations() {
                   </div>
                 ))
               ) : (
-                <p className="muted">还没有邀请记录，分享链接给正在准备面试的朋友吧。</p>
+                <p className="muted">暂无邀请记录</p>
               )}
             </section>
           </>

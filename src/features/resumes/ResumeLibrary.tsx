@@ -114,7 +114,7 @@ export default function ResumeLibrary({
       if (ready)
         void message.success(
           ticket.reused
-            ? '同名简历已存在，已复用已有记录；如需更新请先删除或修改文件名'
+            ? '已使用同名简历，替换前请删除旧文件。'
             : '简历已保存，可用于模拟面试',
         );
     });
@@ -165,8 +165,8 @@ export default function ResumeLibrary({
       )}
       <div className="resume-library-toolbar">
         <p className="muted">
-          {onSelect ? '单选一份简历，也可以不使用简历。' : '管理你的简历，开始面试时可直接选择。'}{' '}
-          同名文件只保留一份记录。
+          {onSelect ? '选择简历（选填）' : '我的简历'}{' '}
+
         </p>
         <button
           type="button"
@@ -192,7 +192,7 @@ export default function ResumeLibrary({
         />
       </div>
       <p className="muted resume-library-hint">
-        支持 PDF / DOCX，最大 10 MB。扫描件请先识别为可复制文字；原文件按页面有效期保留。
+        PDF / DOCX · 最大 10 MB · 请使用可复制文字的文件
       </p>
       {busy && (
         <div role="status" aria-live="polite">
@@ -208,12 +208,12 @@ export default function ResumeLibrary({
           disabled={busy}
           onClick={() => void retry(failedResume)}
         >
-          重新解析刚才上传的简历
+          重试解析
         </button>
       )}
       {failedResume && (
         <button type="button" className="text-link" disabled={busy} onClick={() => remove(failedResume)}>
-          移除本次上传文件
+          删除文件
         </button>
       )}
       {onSelect && (
@@ -234,7 +234,7 @@ export default function ResumeLibrary({
       ) : resumes.isError ? (
         <ErrorState error={resumes.error} retry={() => void resumes.refetch()} />
       ) : !successful.length ? (
-        <p className="muted">还没有上传简历，可上传新简历或直接开始面试。</p>
+        <p className="muted">暂无简历</p>
       ) : (
         successful.map((record) => {
           const usable = record.parse_status === 'READY' && record.available !== false;

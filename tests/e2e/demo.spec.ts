@@ -7,7 +7,7 @@ test('演示：创建 → 准备 → 回答 → 报告 → 历史复盘，支持
   await page.getByRole('checkbox').check();
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
   await page.getByRole('button', { name: '体验文字面试演示' }).click();
-  await expect(page.getByRole('heading', { name: /准备好更进一步/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /开始练习吧/ })).toBeVisible();
   await page.screenshot({ path: 'test-results/dashboard-desktop.png', fullPage: true });
   await page.getByRole('link', { name: '新建模拟面试' }).click();
   await page.getByLabel('岗位名称').fill('前端工程师');
@@ -18,7 +18,7 @@ test('演示：创建 → 准备 → 回答 → 报告 → 历史复盘，支持
   await page.getByRole('button', { name: '正式开始面试' }).click();
   await expect(page.getByRole('heading', { name: /React 组件架构/ })).toBeVisible();
   await page.getByRole('button', { name: '暂停面试' }).click();
-  await expect(page.getByRole('heading', { name: '稍作休息，也是一种准备' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '面试已暂停' })).toBeVisible();
   await page.getByRole('button', { name: '继续面试' }).first().click();
   await page.reload();
   await expect(page.getByRole('textbox', { name: '你的面试回答' })).toBeVisible();
@@ -43,7 +43,7 @@ test('演示：创建 → 准备 → 回答 → 报告 → 历史复盘，支持
   await expect(page.getByRole('link', { name: /前端工程师.*文字面试/ })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/dashboard');
-  await expect(page.getByRole('heading', { name: /准备好更进一步/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /开始练习吧/ })).toBeVisible();
   await page.screenshot({ path: 'test-results/dashboard-mobile.png', fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: '打开导航' }).click();
@@ -77,5 +77,5 @@ test('演示模式明确标识不连接后端，并可返回真实登录', async
   await expect(page).toHaveURL('/login');
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
   await expect(page.getByLabel('测试账号标识')).toBeVisible();
-  await expect(page.getByText('真实后端登录 · 面试记录保存到服务器')).toBeVisible();
+  await expect(page.getByText('体验账号 · 记录保存到服务器')).toBeVisible();
 });

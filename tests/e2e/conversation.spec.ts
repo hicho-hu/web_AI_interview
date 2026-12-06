@@ -467,7 +467,7 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
         await page.getByLabel('测试账号标识').fill('continuous-fixture');
         await page.getByRole('checkbox').check();
         await page.getByRole('button', { name: '进入我的练习空间' }).click();
-        await expect(page.getByText('真实后端已连接', { exact: true })).toBeVisible();
+        await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
         if (ending === 'backup-failure') {
           await page.addInitScript(() => {
             Object.defineProperty(window, 'indexedDB', {

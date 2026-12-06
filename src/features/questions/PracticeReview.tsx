@@ -26,9 +26,7 @@ export default function PracticeReview({
     >
       <div className="review-compact-heading">
         <div>
-          <span className="practice-kicker">YOUR PRACTICE REVIEW</span>
-          <h2>这道题，你答得怎么样</h2>
-          <p>评分依据本次作答，点击各维度可查看点评与证据。</p>
+          <h2>本题复盘</h2>
         </div>
         <div className="review-compact-score">
           <strong>{report.overall_score ?? '—'}</strong>

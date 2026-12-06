@@ -224,7 +224,7 @@ export default function Recorder({
         ) : (
           <div className="record-idle">
             {mode === 'VIDEO' ? <Video size={40} strokeWidth={1.3} /> : <Mic size={40} strokeWidth={1.3} />}
-            <strong>{state === 'recording' ? '正在认真记录你的回答' : '准备好了，就开始表达'}</strong>
+            <strong>{state === 'recording' ? '正在录制' : '点击开始录制'}</strong>
             <p>
               {state === 'recording'
                 ? formatClock(seconds)

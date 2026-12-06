@@ -58,7 +58,7 @@ test('生产页面缺少 randomUUID 时可显示模拟验证码、验证注册�
     await page.getByRole('button', { name: '使用邮箱登录', exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
     await page.reload();
-    await expect(page.getByRole('heading', { name: /准备好更进一步/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /开始练习吧/ })).toBeVisible();
     token = await page.evaluate(
       () => JSON.parse(sessionStorage.getItem('interview-session')!).state.token as string,
     );
