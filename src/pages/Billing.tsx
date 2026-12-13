@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { Modal, Tabs } from 'antd';
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { Modal, Tabs } from "antd";
 import {
   ArrowRight,
   CheckCircle2,
@@ -13,80 +13,80 @@ import {
   ShieldCheck,
   Sparkles,
   Wallet,
-} from 'lucide-react';
-import { api } from '../services/api';
-import { queryClient } from '../app/query';
-import { useSession } from '../stores/session';
-import { userStorageKey } from '../utils/userStorageKey';
+} from "lucide-react";
+import { api } from "../services/api";
+import { queryClient } from "../app/query";
+import { useSession } from "../stores/session";
+import { userStorageKey } from "../utils/userStorageKey";
 import {
   completePurchase,
   money,
   purchaseAttempt,
   rememberPurchase,
-} from '../features/billing/purchase';
-import { ErrorState, Loading, PageHeading } from '../components/common/ui';
-import { dateText } from '../utils/interview';
-import type { BillingOrder, Product, UsageRecord } from '../types/domain';
+} from "../features/billing/purchase";
+import { ErrorState, Loading, PageHeading } from "../components/common/ui";
+import { dateText } from "../utils/interview";
+import type { BillingOrder, Product, UsageRecord } from "../types/domain";
 import {
   creditLabels,
   creditModes,
   creditsText,
   sameCredits,
-} from '../features/billing/credits';
-import { purchaseGroups } from '../features/billing/catalog';
-import { VipUpgradeCard } from '../features/billing/VipUpgrade';
-import '../styles/question-practice.css';
-import '../styles/billing-compact.css';
+} from "../features/billing/credits";
+import { purchaseGroups } from "../features/billing/catalog";
+import { VipUpgradeCard } from "../features/billing/VipUpgrade";
+import "../styles/question-practice.css";
+import "../styles/billing-compact.css";
 
 type Checkout = { product: Product; order?: BillingOrder };
-type PaymentPhase = 'review' | 'creating' | 'paying' | 'success';
-const orderLabels: Record<BillingOrder['status'], string> = {
-  PENDING: '待支付',
-  PAID: '购买成功',
-  REFUNDED: '已退款',
-  CANCELLED: '已取消',
+type PaymentPhase = "review" | "creating" | "paying" | "success";
+const orderLabels: Record<BillingOrder["status"], string> = {
+  PENDING: "待支付",
+  PAID: "购买成功",
+  REFUNDED: "已退款",
+  CANCELLED: "已取消",
 };
-const rewardUsageTypes = new Set(['INVITER_REWARD', 'INVITEE_REWARD']);
+const rewardUsageTypes = new Set(["INVITER_REWARD", "INVITEE_REWARD"]);
 const rewardModeNames: Record<string, string> = {
-  TEXT: '文字面试',
-  VOICE: '语音面试',
-  VIDEO: '视频面试',
-  UNIVERSAL: '通用',
+  TEXT: "文字面试",
+  VOICE: "语音面试",
+  VIDEO: "视频面试",
+  UNIVERSAL: "通用",
 };
 
 export default function Billing() {
   const { user } = useSession();
   const userId = userStorageKey(user);
   const [page, setPage] = useState(1);
-  const [billingTab, setBillingTab] = useState('products');
-  const [productGroup, setProductGroup] = useState('TRAINING');
+  const [billingTab, setBillingTab] = useState("products");
+  const [productGroup, setProductGroup] = useState("TRAINING");
   const [checkout, setCheckout] = useState<Checkout | null>(null);
-  const [phase, setPhase] = useState<PaymentPhase>('review');
+  const [phase, setPhase] = useState<PaymentPhase>("review");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [syncError, setSyncError] = useState<unknown>(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState("");
   const locked = useRef(false);
   const catalog = useQuery({
-    queryKey: ['billing-products', userId],
+    queryKey: ["billing-products", userId],
     queryFn: api.products,
   });
   const balance = useQuery({
-    queryKey: ['entitlements', userId],
+    queryKey: ["entitlements", userId],
     queryFn: api.entitlements,
   });
   const usage = useQuery({
-    queryKey: ['usage-rewards', userId],
+    queryKey: ["usage-rewards", userId],
     queryFn: api.rewardUsage,
-    enabled: billingTab === 'rewards',
+    enabled: billingTab === "rewards",
   });
   const referralRewards = (usage.data ?? []).filter((item) =>
     rewardUsageTypes.has(item.usage_type),
   );
   const orders = useQuery({
-    queryKey: ['orders', userId, page],
+    queryKey: ["orders", userId, page],
     queryFn: () => api.orders(page),
-    enabled: billingTab === 'orders',
+    enabled: billingTab === "orders",
   });
   const canPay =
     (catalog.data?.mock_payment_enabled ??
@@ -101,40 +101,42 @@ export default function Billing() {
   function openCheckout(product: Product, order?: BillingOrder) {
     if (locked.current) return;
     setCheckout({ product, order });
-    setPhase('review');
+    setPhase("review");
     setError(null);
     setSyncError(null);
-    setNotice('');
+    setNotice("");
   }
   async function syncBalance() {
     setSyncError(null);
-    await queryClient.cancelQueries({ queryKey: ['me'] });
+    await queryClient.cancelQueries({ queryKey: ["me"] });
     const [me, entitlement] = await Promise.allSettled([
       api.me(),
       api.entitlements(),
     ]);
     if (userStorageKey(useSession.getState().user) !== userId) return;
-    if (me.status === 'fulfilled') {
+    if (me.status === "fulfilled") {
       useSession.getState().setUser(me.value);
-      queryClient.setQueryData(['me'], me.value);
+      queryClient.setQueryData(["me"], me.value);
     }
-    if (entitlement.status === 'fulfilled') {
-      queryClient.setQueryData(['entitlements', userId], entitlement.value);
-      if (me.status !== 'fulfilled') {
+    if (entitlement.status === "fulfilled") {
+      queryClient.setQueryData(["entitlements", userId], entitlement.value);
+      if (me.status !== "fulfilled") {
         const current = useSession.getState().user!;
         const updated = { ...current, ...entitlement.value };
         useSession.getState().setUser(updated);
-        queryClient.setQueryData(['me'], updated);
+        queryClient.setQueryData(["me"], updated);
       }
     }
-    if (me.status === 'rejected' || entitlement.status === 'rejected')
-      setSyncError(new Error('购买已成功，部分权益信息暂未刷新，请重试同步。'));
-    await queryClient.invalidateQueries({ queryKey: ['orders', userId] });
-    await queryClient.invalidateQueries({ queryKey: ['billing-products', userId] });
+    if (me.status === "rejected" || entitlement.status === "rejected")
+      setSyncError(new Error("购买已成功，部分权益信息暂未刷新，请重试同步。"));
+    await queryClient.invalidateQueries({ queryKey: ["orders", userId] });
+    await queryClient.invalidateQueries({
+      queryKey: ["billing-products", userId],
+    });
   }
   async function purchased(order: BillingOrder, product: Product) {
     setCheckout({ product, order });
-    setPhase('success');
+    setPhase("success");
     completePurchase(userId, order);
     await syncBalance();
   }
@@ -143,55 +145,55 @@ export default function Billing() {
     locked.current = true;
     setSubmitting(true);
     setError(null);
-    setNotice('');
+    setNotice("");
     let order = checkout.order;
     try {
       if (!order) {
-        setPhase('creating');
+        setPhase("creating");
         const attempt = purchaseAttempt(userId, checkout.product.code);
         order = attempt.orderId
           ? await api.order(attempt.orderId)
           : await api.createOrder(checkout.product.code, attempt.key);
         rememberPurchase(userId, { ...attempt, orderId: order.id });
         setCheckout({ product: checkout.product, order });
-        void queryClient.invalidateQueries({ queryKey: ['orders', userId] });
+        void queryClient.invalidateQueries({ queryKey: ["orders", userId] });
         if (
-          order.status === 'PENDING' &&
+          order.status === "PENDING" &&
           (order.amount_minor !== checkout.product.amount_minor ||
             !sameCredits(order, checkout.product) ||
             order.currency !== checkout.product.currency)
         ) {
-          setNotice('套餐信息已更新，请确认下方订单金额和权益后再模拟支付。');
-          setPhase('review');
+          setNotice("套餐信息已更新，请确认下方订单金额和权益后再模拟支付。");
+          setPhase("review");
           return;
         }
       }
-      if (order.status === 'PAID') {
+      if (order.status === "PAID") {
         await purchased(order, checkout.product);
         return;
       }
-      if (order.status !== 'PENDING') {
+      if (order.status !== "PENDING") {
         completePurchase(userId, order);
-        throw new Error('此订单已关闭或退款，请关闭窗口后重新选择套餐。');
+        throw new Error("此订单已关闭或退款，请关闭窗口后重新选择套餐。");
       }
       if (userStorageKey(useSession.getState().user) !== userId) return;
-      setPhase('paying');
+      setPhase("paying");
       // This authenticated endpoint simulates a successful callback when enabled.
       // The server changes the order and grants the credits in one transaction.
       const paid = await api.mockPay(
         order.id,
         `mock-pay:${userId}:${order.id}`,
       );
-      if (paid.status !== 'PAID')
-        throw new Error('尚未确认支付成功，请重试查询此订单。');
+      if (paid.status !== "PAID")
+        throw new Error("尚未确认支付成功，请重试查询此订单。");
       await purchased(paid, checkout.product);
     } catch (e) {
       // A lost callback response can still mean the server has already granted credits.
       const latest = order ? await api.order(order.id).catch(() => null) : null;
-      if (latest?.status === 'PAID') await purchased(latest, checkout.product);
+      if (latest?.status === "PAID") await purchased(latest, checkout.product);
       else {
         setError(e);
-        setPhase('review');
+        setPhase("review");
       }
     } finally {
       locked.current = false;
@@ -200,7 +202,7 @@ export default function Billing() {
   }
   const receipt = checkout?.order;
   const amount = receipt?.amount_minor ?? checkout?.product.amount_minor ?? 0;
-  const currency = receipt?.currency ?? checkout?.product.currency ?? 'CNY';
+  const currency = receipt?.currency ?? checkout?.product.currency ?? "CNY";
   const rewardsContent = (
     <section
       className="panel entitlement-rewards"
@@ -226,9 +228,9 @@ export default function Billing() {
               </span>
               <div className="entitlement-reward-info">
                 <strong>
-                  {record.usage_type === 'INVITER_REWARD'
-                    ? '邀请好友奖励'
-                    : '邀请码注册奖励'}
+                  {record.usage_type === "INVITER_REWARD"
+                    ? "邀请好友奖励"
+                    : "邀请码注册奖励"}
                 </strong>
                 <small>
                   {Object.entries(record.credit_allocations)
@@ -237,7 +239,7 @@ export default function Billing() {
                       ([mode, quantity]) =>
                         `${rewardModeNames[mode] ?? mode} +${quantity} 次`,
                     )
-                    .join(' · ')}
+                    .join(" · ")}
                 </small>
               </div>
               <time>{dateText(record.created_at)}</time>
@@ -297,12 +299,12 @@ export default function Billing() {
               <div className="billing-order-amount">
                 <strong>{money(order.amount_minor, order.currency)}</strong>
                 <span
-                  className={`tag ${order.status === 'PAID' ? 'green' : ''}`}
+                  className={`tag ${order.status === "PAID" ? "green" : ""}`}
                 >
                   {orderLabels[order.status] || order.status}
                 </span>
               </div>
-              {order.status === 'PENDING' && (
+              {order.status === "PENDING" && (
                 <button
                   className="btn secondary small"
                   disabled={!canPay || submitting}
@@ -384,16 +386,24 @@ export default function Billing() {
                   aria-label={group.label}
                 >
                   <h3>{group.label}</h3>
-                  <div className="billing-products">
+                  <div
+                    className="billing-products"
+                    data-product-count={group.items.length}
+                  >
                     {group.items.map((product) => (
                       <article
-                        className={`panel billing-product ${product.code === 'PACK_10' ? 'featured' : ''}`}
+                        className={`panel billing-product ${product.code === "PACK_10" ? "featured" : ""}`}
                         key={product.code}
                       >
                         <div className="billing-product-top">
                           <Package size={23} />
-                          {product.new_user_only && <span className="tag">新用户首单 · 注册{product.new_user_window_days || 7}天内</span>}
-                          {product.code === 'PACK_10' && (
+                          {product.new_user_only && (
+                            <span className="tag">
+                              新用户首单 · 注册
+                              {product.new_user_window_days || 7}天内
+                            </span>
+                          )}
+                          {product.code === "PACK_10" && (
                             <span className="tag">推荐 · 30天冲刺</span>
                           )}
                         </div>
@@ -411,22 +421,38 @@ export default function Billing() {
                           {product.credits > 0
                             ? product.vip_days
                               ? `VIP ${product.vip_days} 天 · 面试次数长期有效`
-                              : product.interview_credits ? '按标注类型使用 · 次数长期有效' : '可任选文字、语音或视频 · 次数长期有效'
-                            : '有效期内解锁全部已发布真题'}
+                              : product.interview_credits
+                                ? "按标注类型使用 · 次数长期有效"
+                                : "可任选文字、语音或视频 · 次数长期有效"
+                            : "有效期内解锁全部已发布真题"}
                         </small>
 
-                        {product.purchase_restriction && <p className="muted" role="status">{product.purchase_restriction}</p>}
-                        <button
-                          className={`btn ${product.code === 'PACK_10' ? 'primary' : 'secondary'} full`}
-                          disabled={!canPay || submitting || product.can_purchase === false}
-                          onClick={() => openCheckout(product)}
-                        >
-                          <Sparkles size={16} />
-                          {product.can_purchase === false ? '暂不符合购买资格' : product.credits > 0
-                            ? product.vip_days ? '购买训练包' : `补充 ${product.credits} 次面试`
-                            : '开通真题VIP'}
-                          <ArrowRight size={16} />
-                        </button>
+                        {product.purchase_restriction && (
+                          <p className="muted" role="status">
+                            {product.purchase_restriction}
+                          </p>
+                        )}
+                        <div className="billing-product-action">
+                          <button
+                            className={`btn ${product.code === "PACK_10" ? "primary" : "secondary"} full`}
+                            disabled={
+                              !canPay ||
+                              submitting ||
+                              product.can_purchase === false
+                            }
+                            onClick={() => openCheckout(product)}
+                          >
+                            <Sparkles size={16} />
+                            {product.can_purchase === false
+                              ? "暂不符合购买资格"
+                              : product.credits > 0
+                                ? product.vip_days
+                                  ? "购买训练包"
+                                  : `补充 ${product.credits} 次面试`
+                                : "开通真题VIP"}
+                            <ArrowRight size={16} />
+                          </button>
+                        </div>
                       </article>
                     ))}
                   </div>
@@ -456,10 +482,7 @@ export default function Billing() {
   );
   return (
     <div className="billing-page">
-      <PageHeading
-
-        title="我的权益"
-      />
+      <PageHeading title="我的权益" />
       <VipUpgradeCard />
       <section className="panel billing-overview" aria-label="当前面试权益">
         <div className="billing-overview-total">
@@ -468,17 +491,17 @@ export default function Billing() {
             可用模拟面试
           </span>
           <strong>
-            {balance.data?.remaining_interviews ?? '—'}
+            {balance.data?.remaining_interviews ?? "—"}
             <small>次</small>
           </strong>
-          <p>已预占 {balance.data?.reserved_interviews ?? '—'} 次</p>
+          <p>已预占 {balance.data?.reserved_interviews ?? "—"} 次</p>
         </div>
         <div className="billing-overview-modes">
           {creditModes.map((mode) => (
             <div key={mode}>
               <span>{creditLabels[mode]}面试</span>
               <strong>
-                {balance.data?.interview_credits?.[mode] ?? '—'}
+                {balance.data?.interview_credits?.[mode] ?? "—"}
                 <small>次</small>
               </strong>
               <small>
@@ -493,7 +516,7 @@ export default function Billing() {
                 (balance.data?.interview_credits
                   ? 0
                   : balance.data?.remaining_interviews) ??
-                '—'}
+                "—"}
               <small>次</small>
             </strong>
             <small>适用于全部面试类型</small>
@@ -506,14 +529,14 @@ export default function Billing() {
         activeKey={billingTab}
         onChange={setBillingTab}
         items={[
-          { key: 'products', label: '购买套餐', children: productsContent },
-          { key: 'orders', label: '购买记录', children: ordersContent },
-          { key: 'rewards', label: '奖励明细', children: rewardsContent },
+          { key: "products", label: "购买套餐", children: productsContent },
+          { key: "orders", label: "购买记录", children: ordersContent },
+          { key: "rewards", label: "奖励明细", children: rewardsContent },
         ]}
       />
       <Modal
         open={!!checkout}
-        title={phase === 'success' ? '权益购买成功' : '确认购买权益'}
+        title={phase === "success" ? "权益购买成功" : "确认购买权益"}
         closable={!submitting}
         maskClosable={!submitting}
         keyboard={!submitting}
@@ -524,10 +547,14 @@ export default function Billing() {
         width={480}
       >
         {checkout &&
-          (phase === 'success' ? (
+          (phase === "success" ? (
             <div className="billing-success" role="status">
               <CheckCircle2 size={54} />
-              <h3>{receipt?.vip_days ? '购买成功，VIP权益已生效' : '购买成功，练习机会已增加'}</h3>
+              <h3>
+                {receipt?.vip_days
+                  ? "购买成功，VIP权益已生效"
+                  : "购买成功，练习机会已增加"}
+              </h3>
               <p>
                 本次获得 <b>{creditsText(receipt ?? checkout.product)}</b>
               </p>
@@ -584,7 +611,13 @@ export default function Billing() {
                   </dd>
                 </div>
               </dl>
-              {(receipt ?? checkout.product).new_user_only && <p className="billing-payment-note">仅注册{(receipt ?? checkout.product).new_user_window_days || 7}天内且从未成功支付的用户首单可购，退款不恢复资格。</p>}
+              {(receipt ?? checkout.product).new_user_only && (
+                <p className="billing-payment-note">
+                  仅注册
+                  {(receipt ?? checkout.product).new_user_window_days || 7}
+                  天内且从未成功支付的用户首单可购，退款不恢复资格。
+                </p>
+              )}
               <p className="billing-payment-label">支付方式</p>
               <div className="billing-payment selected">
                 <CreditCard size={20} />
@@ -623,10 +656,10 @@ export default function Billing() {
                 ) : (
                   <CreditCard size={17} />
                 )}
-                {phase === 'creating'
-                  ? '正在创建订单…'
-                  : phase === 'paying'
-                    ? '模拟支付回调中…'
+                {phase === "creating"
+                  ? "正在创建订单…"
+                  : phase === "paying"
+                    ? "模拟支付回调中…"
                     : `确认购买 · 模拟支付 ${money(amount, currency)}`}
               </button>
               {receipt && (

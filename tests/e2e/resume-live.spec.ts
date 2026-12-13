@@ -13,9 +13,10 @@ test('简历原文件名、成功列表、去重、单选、失败反馈与个�
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/login');
-  await expect(page).toHaveTitle(/AI面试官/);
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
-  await page.getByLabel('测试账号标识').fill(`resume-browser-${Date.now()}`);
+  await expect(page).toHaveTitle(/AI面试官/);
+
+  await page.getByLabel('体验账号标识').fill(`resume-browser-${Date.now()}`);
   await page.getByLabel('你的称呼').fill('简历验收');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: '进入我的练习空间' }).click();

@@ -1,7 +1,7 @@
-import axios from 'axios';
-import { z } from 'zod';
-import { useSession } from '../stores/session';
-import { randomUUID } from '../utils/uuid';
+import axios from "axios";
+import { z } from "zod";
+import { useSession } from "../stores/session";
+import { randomUUID } from "../utils/uuid";
 
 // The production CSP rejects dynamic evaluation; use Zod's runtime parser.
 z.config({ jitless: true });
@@ -20,14 +20,18 @@ export class ApiError extends Error {
     public status?: number,
   ) {
     super(message);
-    this.name = 'ApiError';
+    this.name = "ApiError";
   }
 }
-const client = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1', timeout: 25000 });
+const client = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || "/api/v1",
+  timeout: 25000,
+});
 client.interceptors.request.use((config) => {
   const token = useSession.getState().token;
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  config.headers['X-Request-ID'] = randomUUID();
+  if (token && config.headers.Authorization !== "")
+    config.headers.Authorization = `Bearer ${token}`;
+  config.headers["X-Request-ID"] = randomUUID();
   return config;
 });
 export async function request<T>(
@@ -35,7 +39,7 @@ export async function request<T>(
   path: string,
   body?: unknown,
   key?: string,
-  options: { signal?: AbortSignal; timeout?: number } = {},
+  options: { signal?: AbortSignal; timeout?: number; anonymous?: boolean } = {},
 ): Promise<T> {
   try {
     const response = await client.request({
@@ -44,31 +48,40 @@ export async function request<T>(
       data: body,
       signal: options.signal,
       ...(options.timeout ? { timeout: options.timeout } : {}),
-      headers: key ? { 'Idempotency-Key': key } : undefined,
+      headers: {
+        ...(key ? { "Idempotency-Key": key } : {}),
+        ...(options.anonymous ? { Authorization: "" } : {}),
+      },
     });
     const parsed = envelope.safeParse(response.data);
-    if (!parsed.success) throw new ApiError('服务响应格式不正确，请稍后重试', 'INVALID_RESPONSE');
-    if (parsed.data.code !== 'OK')
-      throw new ApiError(parsed.data.message, parsed.data.code, parsed.data.request_id);
+    if (!parsed.success)
+      throw new ApiError("服务响应格式不正确，请稍后重试", "INVALID_RESPONSE");
+    if (parsed.data.code !== "OK")
+      throw new ApiError(
+        parsed.data.message,
+        parsed.data.code,
+        parsed.data.request_id,
+      );
     return parsed.data.data as T;
   } catch (error) {
     if (axios.isAxiosError(error)) {
       const data = error.response?.data;
       if (
         error.response?.status === 401 &&
-        (!data?.code || data.code === 'AUTH_UNAUTHORIZED') &&
-        !path.includes('/auth/') &&
-        error.config?.headers?.Authorization === `Bearer ${useSession.getState().token}`
+        (!data?.code || data.code === "AUTH_UNAUTHORIZED") &&
+        !path.includes("/auth/") &&
+        error.config?.headers?.Authorization ===
+          `Bearer ${useSession.getState().token}`
       ) {
         useSession.getState().clear();
-        window.dispatchEvent(new Event('session-expired'));
+        window.dispatchEvent(new Event("session-expired"));
       }
       throw new ApiError(
         data?.message ||
-          (error.code === 'ECONNABORTED'
-            ? '请求超时，请重试。已提交的操作会由幂等保护。'
-            : '无法连接服务，请检查网络和后端运行状态'),
-        data?.code || 'NETWORK_ERROR',
+          (error.code === "ECONNABORTED"
+            ? "请求超时，请重试。已提交的操作会由幂等保护。"
+            : "无法连接服务，请检查网络和后端运行状态"),
+        data?.code || "NETWORK_ERROR",
         data?.request_id,
         error.response?.status,
       );

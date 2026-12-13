@@ -3,6 +3,10 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
+ARG VITE_API_BASE_URL=/api/v1
+ARG VITE_ENABLE_DEV_LOGIN=true
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+ENV VITE_ENABLE_DEV_LOGIN=$VITE_ENABLE_DEV_LOGIN
 RUN npm run build
 
 FROM nginx:1.28-alpine

@@ -70,6 +70,7 @@ for (const multipart of [false, true]) {
       await route.fulfill({ status: 200, headers, contentType: 'application/xml', body });
     });
     await page.goto('/login');
+  await page.getByRole('tab', { name: '体验账号', exact: true }).click();
     const progress = await page.evaluate(async (size) => {
       const modulePath = '/src/features/media/upload.ts';
       const { uploadFile } = await import(modulePath);

@@ -5,7 +5,8 @@ test.skip(!process.env.LIVE_API || !process.env.PRODUCTION_API, '仅使用隔离
 test('production 单 API：购买权益后可创建语音与视频面试，重复支付不重复发放', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
-  await page.getByLabel('测试账号标识').fill(`production-flow-${Date.now()}`);
+
+  await page.getByLabel('体验账号标识').fill(`production-flow-${Date.now()}`);
   await page.getByLabel('你的称呼').fill('上线流程验证');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: '进入我的练习空间' }).click();

@@ -463,8 +463,9 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
           });
         });
         await page.goto('/login');
-        await page.getByRole('tab', { name: '体验账号', exact: true }).click();
-        await page.getByLabel('测试账号标识').fill('continuous-fixture');
+  await page.getByRole('tab', { name: '体验账号', exact: true }).click();
+
+        await page.getByLabel('体验账号标识').fill('continuous-fixture');
         await page.getByRole('checkbox').check();
         await page.getByRole('button', { name: '进入我的练习空间' }).click();
         await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();

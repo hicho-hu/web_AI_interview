@@ -71,7 +71,7 @@ test('生产头像：导航、个人资料、头像设置和邀请好友都使�
     if (path.endsWith('/invitations/me'))
       return {
         code: 'SYNTHETIC',
-        url: origin + '/register?invite=SYNTHETIC',
+        url: origin + '/login?invite=SYNTHETIC',
         valid_invites: 1,
         reward_count: 0,
         next_reward_in: 1,

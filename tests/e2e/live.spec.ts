@@ -16,7 +16,8 @@ test('真实后端请求：登录、用户信息、历史记录均通过 Vite �
   });
   await page.goto('/login');
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
-  await page.getByLabel('测试账号标识').fill(`web-connection-check-${Date.now()}`);
+
+  await page.getByLabel('体验账号标识').fill(`web-connection-check-${Date.now()}`);
   await page.getByLabel('你的称呼').fill('后端连接验证');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: '进入我的练习空间' }).click();
@@ -30,6 +31,7 @@ test('真实后端请求：登录、用户信息、历史记录均通过 Vite �
   expect(responses.some((r) => r.path === '/api/v1/users/me' && r.status === 200)).toBe(true);
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page).toHaveURL('/login');
+  await page.getByRole('tab', { name: '体验账号', exact: true }).click();
   await writeFile('test-results/backend-requests.json', JSON.stringify(responses, null, 2));
   console.info('真实后端请求记录：', JSON.stringify(responses));
 });
@@ -39,7 +41,8 @@ test('FastAPI：独立测试账号、授权、创建、文字回答、服务端�
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/login');
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
-  await page.getByLabel('测试账号标识').fill(`web-e2e-${Date.now()}`);
+
+  await page.getByLabel('体验账号标识').fill(`web-e2e-${Date.now()}`);
   await page.getByLabel('你的称呼').fill('接口验证用户');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: '进入我的练习空间' }).click();
@@ -86,5 +89,6 @@ test('FastAPI：独立测试账号、授权、创建、文字回答、服务端�
   await page.getByPlaceholder('删除我的数据').fill('删除我的数据');
   await page.getByRole('button', { name: '确认永久删除', exact: true }).click();
   await expect(page).toHaveURL('/login');
+  await page.getByRole('tab', { name: '体验账号', exact: true }).click();
   expect(errors).toEqual([]);
 });

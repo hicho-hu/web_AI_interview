@@ -163,7 +163,7 @@ export default function Profile() {
               <span className="profile-disclosure-title">
                 <strong>基本信息</strong>
                 <small>
-                  {user?.nickname} · {mode === 'demo' ? '演示账号' : user?.email ? '邮箱账号' : '开发账号'}
+                  {user?.nickname} · {mode === 'demo' ? '演示账号' : '当前账号'}
                 </small>
               </span>
               <span className="profile-disclosure-action">修改</span>

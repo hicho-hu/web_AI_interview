@@ -65,7 +65,7 @@ export default function Invitations() {
               </span>
               <p className="section-kicker">YOUR INVITATION CODE</p>
               <h2>{data.code}</h2>
-              <p>好友通过链接验证邮箱并注册后，计为有效邀请。</p>
+              <p>邀请奖励按好友有效注册记录发放。</p>
               <div className="invitation-link">
                 <input
                   aria-label="专属邀请链接"
@@ -113,7 +113,7 @@ export default function Invitations() {
                     <b>{rewardText(data.rules.inviter_rewards)}</b>。
                   </p>
                   <p>
-                    受邀好友完成邮箱验证并注册，额外获得 <b>{rewardText(data.rules.invitee_rewards)}</b>。
+                    受邀好友完成账号验证并注册，额外获得 <b>{rewardText(data.rules.invitee_rewards)}</b>。
                   </p>
                   <p className="muted">
                     当前规则已邀请 {data.current_rule_invites}{' '}
@@ -154,7 +154,7 @@ export default function Invitations() {
                 data.recent.map((row) => (
                   <div className="invitation-friend-row" key={row.id}>
                     {row.avatar_url ? <img src={signedUrl(row.avatar_url)} alt="" /> : <SystemAvatar avatarKey={row.system_avatar_key} label={row.nickname || '受邀好友'} />}
-                    <span className="invitation-friend-info"><strong>{row.nickname || '新用户'}</strong><small>{row.email || '邮箱未提供'}</small></span>
+                    <span className="invitation-friend-info"><strong>{row.nickname || '新用户'}</strong><small>{row.uid ? `用户 ID：${row.uid}` : '已注册用户'}</small></span>
                     <time>{dateText(row.registered_at)}</time>
                     <span className="tag green">已注册</span>
                   </div>

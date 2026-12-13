@@ -961,13 +961,6 @@
   html[data-device='phone'] .account-settings {
     padding: 20px 16px;
   }
-  html[data-device='phone'] .email-code-row {
-    gap: 8px;
-  }
-  html[data-device='phone'] .email-code-row .btn {
-    font-size: 12px;
-    padding-inline: 10px;
-  }
   html[data-device='phone'] :is(.data-action, .consent-row) {
     padding: 16px;
     flex-wrap: wrap;
@@ -1145,4 +1138,24 @@
   .mobile-plan-summary {
     display: none !important;
   }
+}
+
+@media (max-width: 1023px) {
+  html[data-device='phone'] .login-page--register .login-story { padding: calc(18px + env(safe-area-inset-top)) 24px 18px; }
+  html[data-device='phone'] .login-page--register .login-story-content { display: none; }
+  html[data-device='phone'] .login-page--register .login-form-side { padding: 22px max(20px,env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left)); }
+  html[data-device='phone'] .login-page--register .login-form .field { margin: 0; font-size: 12px; }
+  html[data-device='phone'] .login-page--register .phone-auth-form--register { gap: 12px; }
+  html[data-device='phone'] .login-page--register .phone-auth-form--register .field input { padding-inline: 10px; }
+  html[data-device='phone'] .legal-footer { font-size: 11px; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  html[data-device='phone'] .legal-footer--compact { font-size: 10px; padding-bottom: 0; }
+}
+@media (max-width: 1023px) {
+  html[data-device='phone'] .in-room .main-shell > .legal-footer { display: none; }
+}
+@media (max-width: 1023px) {
+  html[data-device='phone'] .feedback-float { top: auto; right: 12px; bottom: calc(90px + env(safe-area-inset-bottom)); width: 44px; min-height: 44px; padding: 11px; border-radius: 50%; }
+  html[data-device='phone'] .feedback-float > span { display: none; }
+  html[data-device='phone'] .feedback-category-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  html[data-device='phone'] .feedback-description textarea { font-size: 16px; }
 }

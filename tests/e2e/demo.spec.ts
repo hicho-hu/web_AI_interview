@@ -4,8 +4,9 @@ test('演示：创建 → 准备 → 回答 → 报告 → 历史复盘，支持
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/login');
-  await page.getByRole('checkbox').check();
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
+  await page.getByRole('checkbox').check();
+
   await page.getByRole('button', { name: '体验文字面试演示' }).click();
   await expect(page.getByRole('heading', { name: /开始练习吧/ })).toBeVisible();
   await page.screenshot({ path: 'test-results/dashboard-desktop.png', fullPage: true });
@@ -57,6 +58,7 @@ test('受保护路由和未同意协议不能登录', async ({ page }) => {
   await page.goto('/interviews/new');
   await expect(page).toHaveURL('/login');
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
+
   await expect(page.getByRole('button', { name: '体验文字面试演示' })).toBeDisabled();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -65,17 +67,19 @@ test('受保护路由和未同意协议不能登录', async ({ page }) => {
 test('演示模式明确标识不连接后端，并可返回真实登录', async ({ page }) => {
   const businessRequests: string[] = [];
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/api/v1/')) businessRequests.push(request.url());
+    if (new URL(request.url()).pathname.startsWith('/api/v1/') && !request.url().includes('/auth/methods')) businessRequests.push(request.url());
   });
   await page.goto('/login');
-  await page.getByRole('checkbox').check();
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
+  await page.getByRole('checkbox').check();
+
   await page.getByRole('button', { name: '体验文字面试演示' }).click();
   await expect(page.getByText('本地演示 · 未连接后端', { exact: true })).toBeVisible();
   expect(businessRequests).toEqual([]);
   await page.getByRole('button', { name: '连接真实后端', exact: true }).click();
   await expect(page).toHaveURL('/login');
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
-  await expect(page.getByLabel('测试账号标识')).toBeVisible();
+
+  await expect(page.getByLabel('体验账号标识')).toBeVisible();
   await expect(page.getByText('体验账号 · 记录保存到服务器')).toBeVisible();
 });

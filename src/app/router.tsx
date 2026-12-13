@@ -1,30 +1,51 @@
-import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
-import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom';
-import { App, ConfigProvider } from 'antd';
-import zhCN from 'antd/locale/zh_CN';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { queryClient } from './query';
-import { useSession } from '../stores/session';
-import Shell from '../components/layout/Shell';
-import { ErrorState, Loading } from '../components/common/ui';
-import { useMobileViewport } from './useMobileViewport';
+import {
+  Component,
+  lazy,
+  Suspense,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  RouterProvider,
+  useLocation,
+} from "react-router-dom";
+import { App, ConfigProvider } from "antd";
+import zhCN from "antd/locale/zh_CN";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "./query";
+import { useSession } from "../stores/session";
+import Shell from "../components/layout/Shell";
+import FeedbackWidget from "../features/feedback/FeedbackWidget";
+import { ErrorState, Loading } from "../components/common/ui";
+import { useMobileViewport } from "./useMobileViewport";
 
-const Login = lazy(() => import('../pages/Login'));
-const Dashboard = lazy(() => import('../pages/Dashboard'));
-const NewInterview = lazy(() => import('../pages/NewInterview'));
-const Room = lazy(() => import('../pages/InterviewRoom'));
-const Report = lazy(() => import('../pages/Report'));
-const History = lazy(() => import('../pages/History'));
-const Profile = lazy(() => import('../pages/Profile'));
-const Billing = lazy(() => import('../pages/Billing'));
-const Invitations = lazy(() => import('../pages/Invitations'));
-const QuestionBank = lazy(() => import('../pages/QuestionBank'));
-const QuestionPractice = lazy(() => import('../pages/QuestionPractice'));
+const Legal = lazy(() => import("../pages/Legal"));
+const Login = lazy(() => import("../pages/Login"));
+const Dashboard = lazy(() => import("../pages/Dashboard"));
+const NewInterview = lazy(() => import("../pages/NewInterview"));
+const Room = lazy(() => import("../pages/InterviewRoom"));
+const Report = lazy(() => import("../pages/Report"));
+const History = lazy(() => import("../pages/History"));
+const Profile = lazy(() => import("../pages/Profile"));
+const Billing = lazy(() => import("../pages/Billing"));
+const Invitations = lazy(() => import("../pages/Invitations"));
+const QuestionBank = lazy(() => import("../pages/QuestionBank"));
+const QuestionPractice = lazy(() => import("../pages/QuestionPractice"));
+function LegacyRegistrationRedirect() {
+  const location = useLocation();
+  return <Navigate to={`/login${location.search}`} replace />;
+}
 function Protected() {
   const token = useSession((s) => s.token);
   return token ? <Outlet /> : <Navigate to="/login" replace />;
 }
-class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null }
+> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) {
     return { error };
@@ -35,8 +56,11 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   render() {
     return this.state.error ? (
       <div className="fatal-error">
-        <ErrorState error={new Error('页面加载遇到了问题，请重新加载')} />
-        <button className="btn primary" onClick={() => window.location.reload()}>
+        <ErrorState error={new Error("页面加载遇到了问题，请重新加载")} />
+        <button
+          className="btn primary"
+          onClick={() => window.location.reload()}
+        >
           重新加载页面
         </button>
       </div>
@@ -46,32 +70,46 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 const router = createBrowserRouter([
-  { path: '/login', element: <Login /> },
-  { path: '/register', element: <Login /> },
   {
-    element: <Protected />,
+    element: (
+      <>
+        <Outlet />
+        <FeedbackWidget />
+      </>
+    ),
     children: [
+      { path: "/login", element: <Login /> },
+      { path: "/terms", element: <Legal kind="terms" /> },
+      { path: "/privacy", element: <Legal kind="privacy" /> },
+      { path: "/disclaimer", element: <Legal kind="disclaimer" /> },
+      { path: "/support", element: <Legal kind="support" /> },
+      { path: "/register", element: <LegacyRegistrationRedirect /> },
       {
-        element: <Shell />,
+        element: <Protected />,
         children: [
-          { path: '/dashboard', element: <Dashboard /> },
-          { path: '/interviews/new', element: <NewInterview /> },
-          { path: '/interviews/:id/room', element: <Room /> },
-          { path: '/interviews/:id/report', element: <Report /> },
-          { path: '/history', element: <History /> },
-          { path: '/profile', element: <Profile /> },
-          { path: '/billing', element: <Billing /> },
-          { path: '/invitations', element: <Invitations /> },
-          { path: '/question-bank', element: <QuestionBank /> },
           {
-            path: '/question-bank/practice/:id',
-            element: <QuestionPractice />,
+            element: <Shell />,
+            children: [
+              { path: "/dashboard", element: <Dashboard /> },
+              { path: "/interviews/new", element: <NewInterview /> },
+              { path: "/interviews/:id/room", element: <Room /> },
+              { path: "/interviews/:id/report", element: <Report /> },
+              { path: "/history", element: <History /> },
+              { path: "/profile", element: <Profile /> },
+              { path: "/billing", element: <Billing /> },
+              { path: "/invitations", element: <Invitations /> },
+              { path: "/question-bank", element: <QuestionBank /> },
+              {
+                path: "/question-bank/practice/:id",
+                element: <QuestionPractice />,
+              },
+            ],
           },
         ],
       },
+      { path: "*", element: <Navigate to="/dashboard" replace /> },
     ],
   },
-  { path: '*', element: <Navigate to="/dashboard" replace /> },
 ]);
 export default function Application() {
   useMobileViewport();
@@ -83,13 +121,13 @@ export default function Application() {
           theme={{
             components: {
               Select: {
-                optionSelectedBg: '#edf2ff',
-                optionSelectedColor: '#3d65ec',
-                optionActiveBg: '#f4f6fb',
+                optionSelectedBg: "#edf2ff",
+                optionSelectedColor: "#3d65ec",
+                optionActiveBg: "#f4f6fb",
               },
             },
             token: {
-              colorPrimary: '#3d65ec',
+              colorPrimary: "#3d65ec",
               borderRadius: 10,
               fontFamily:
                 'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif',

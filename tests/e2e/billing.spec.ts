@@ -153,8 +153,9 @@ test('本地演示：选择套餐、模拟成功、权益到账、购买记录�
   });
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/login');
-  await page.getByRole('checkbox').check();
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
+  await page.getByRole('checkbox').check();
+
   await page.getByRole('button', { name: '体验文字面试演示' }).click();
   await page.getByRole('link', { name: '我的权益', exact: true }).click();
   await expect(page.locator('.billing-balance-amount strong')).toHaveText('99');

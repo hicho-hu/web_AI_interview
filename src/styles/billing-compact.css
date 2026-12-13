@@ -107,9 +107,14 @@
 .billing-page .billing-price strong {
   font-size: 29px;
 }
-.billing-page .billing-product > .btn {
-  margin-top: 18px;
-  min-height: 36px;
+.billing-page .billing-product-action {
+  margin-top: auto;
+  padding-top: 18px;
+}
+.billing-page .billing-product-action > .btn {
+  min-height: 40px;
+  font-size: 12px;
+  padding-inline: 10px;
 }
 .billing-shared-benefits {
   font-size: 11px;
@@ -174,4 +179,13 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     row-gap: 18px;
   }
+}
+
+.billing-page .billing-product-group { container-type: inline-size; }
+.billing-page .billing-products { align-items: stretch; }
+@media (min-width: 700px) {
+  .billing-page .billing-products[data-product-count="4"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container (min-width: 960px) {
+  .billing-page .billing-products[data-product-count="4"] { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }

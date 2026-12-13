@@ -1,4 +1,4 @@
-"""Exercise accounts, referrals, commissions and admin pages against an isolated real HTTP backend."""
+"""Verify profile UI and growth-domain rules with isolated data; optionally exercise administrator pages."""
 
 import argparse
 import os
@@ -34,7 +34,7 @@ def main():
             "PUBLIC_BASE_URL": "http://127.0.0.1:8011",
             "API_PROXY_TARGET": "http://127.0.0.1:8011",
             "WEB_BASE_URL": "http://127.0.0.1:5193",
-            "MAIL_MODE": "preview",
+            "MAIL_MODE": "disabled",
             "E2E_PORT": "5193",
             "ISOLATED_BACKEND": "1",
             "LIVE_API": "1",
@@ -43,6 +43,14 @@ def main():
             "FFPROBE_BIN": args.ffprobe,
             "RATE_LIMIT_PER_MINUTE": "10000",
         }
+        domain_tests = subprocess.run(
+            [sys.executable, "-B", "-m", "pytest", "tests/test_account_profile.py", "tests/test_growth.py"],
+            cwd=backend,
+            env=env,
+            check=False,
+        )
+        if domain_tests.returncode:
+            return domain_tests.returncode
         os.environ.update(env)
         sys.path.insert(0, str(backend))
         from alembic import command
@@ -117,11 +125,11 @@ def main():
                 else:
                     raise RuntimeError("Isolated backend was not ready")
                 print(
-                    "Isolated account/growth backend ready (preview email, no real mail or payments).",
+                    "Isolated profile/growth backend ready (no real messages or payments).",
                     flush=True,
                 )
                 result = subprocess.run(
-                    ["npm", "run", "test:e2e", "--", "tests/e2e/accounts-live.spec.ts"],
+                    ["npm", "run", "test:e2e", "--", "tests/e2e/auth-entries.spec.ts"],
                     cwd=workspace,
                     check=False,
                     env=env,

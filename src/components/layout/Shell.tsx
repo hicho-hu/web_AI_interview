@@ -1,5 +1,6 @@
 import { creditsText } from '../../features/billing/credits';
 import VipAvatar from '../common/VipAvatar';
+import LegalFooter from '../common/LegalFooter';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -17,7 +18,6 @@ import {
   Menu,
   MessageSquare,
   Plus,
-  ShieldCheck,
   Sparkles,
   UserRound,
   X,
@@ -222,13 +222,7 @@ export default function Shell() {
         <main id="main-content" className={`main-content ${inRoom ? 'room-content' : ''}`}>
           <Outlet />
         </main>
-        <footer className="footer">
-          <span>© {new Date().getFullYear()} AI面试官</span>
-          <span>
-            <ShieldCheck size={13} />
-            <Link to="/profile">隐私与授权</Link>
-          </span>
-        </footer>
+        <LegalFooter />
       </div>
       {isPhone && !inRoom && (
         <nav className="mobile-tabbar" aria-label="手机主导航" inert={open ? true : undefined}>

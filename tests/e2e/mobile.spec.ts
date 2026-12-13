@@ -4,8 +4,9 @@ import type { Interview, User } from '../../src/types/domain';
 
 async function demoLogin(page: Page) {
   await page.goto('/login');
-  await page.getByRole('checkbox').check();
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
+  await page.getByRole('checkbox').check();
+
   await page.getByRole('button', { name: '体验文字面试演示' }).click();
   await expect(page.getByRole('heading', { name: /开始练习吧/ })).toBeVisible();
 }
@@ -163,7 +164,8 @@ test.describe('H5 手机浏览器', () => {
     }
     await page.evaluate(() => sessionStorage.removeItem('interview-session'));
     await page.goto('/register');
-    await expect(page.getByRole('tab', { name: '注册账号' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.locator('input[type="email"]')).toHaveCount(0);
     await noOverflow(page);
   });
 
@@ -238,7 +240,7 @@ test.describe('H5 手机浏览器', () => {
     });
   }
 
-  test('邀请页面在窄屏展示长邮箱、邀请奖励及完整链接', async ({ page }) => {
+  test('邀请页面在窄屏展示用户编号、邀请奖励及完整链接', async ({ page }) => {
     const now = new Date().toISOString();
     const user: User = {
       uid: '10000000',
@@ -262,7 +264,7 @@ test.describe('H5 手机浏览器', () => {
         ? user
         : {
             code: 'H5FRIEND',
-            url: 'https://interview.example/register?invite=H5FRIEND',
+            url: 'https://interview.example/login?invite=H5FRIEND',
             valid_invites: 2,
             current_rule_invites: 2,
             reward_count: 1,
@@ -285,7 +287,7 @@ test.describe('H5 手机浏览器', () => {
               {
                 id: 'friend',
                 nickname: '准备下一场面试的好友',
-                email: 'a-very-long-mobile-email-address@example.com',
+                uid: '10000001',
                 registered_at: now,
                 status: 'ACTIVE',
               },
@@ -298,7 +300,7 @@ test.describe('H5 手机浏览器', () => {
     await expect(page.getByRole('heading', { name: 'H5FRIEND' })).toBeVisible();
     await expect(page.getByLabel('专属邀请链接')).toHaveValue(/invite=H5FRIEND/);
     await expect(page.locator('.invitation-friend-row')).toContainText(
-      'a-very-long-mobile-email-address@example.com',
+      '用户 ID：10000001',
     );
     await noOverflow(page);
     await page.screenshot({ path: 'test-results/h5-invitations.png', fullPage: true });

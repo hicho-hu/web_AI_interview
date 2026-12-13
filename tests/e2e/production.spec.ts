@@ -6,9 +6,10 @@ test('生产构建保留已配置的体验登录，独立演示和路由分包�
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/login');
-  await expect(page.getByRole('button', { name: '使用邮箱登录', exact: true })).toBeVisible();
-  await page.getByRole('checkbox').check();
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
+  await expect(page.getByRole('button', { name: '使用邮箱登录', exact: true })).toHaveCount(0);
+  await page.getByRole('checkbox').check();
+
   await expect(page.getByRole('button', { name: '进入我的练习空间' })).toBeVisible();
   await page.getByRole('button', { name: '体验文字面试演示' }).click();
   await expect(page.getByRole('heading', { name: /开始练习吧/ })).toBeVisible();
