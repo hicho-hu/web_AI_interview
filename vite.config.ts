@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => {
     ...ossMediaProxy(ossTarget),
   };
   return {
+    // Prebuild the upload SDK so the first resume upload cannot trigger a late optimizer reload.
+    optimizeDeps: { include: ['ali-oss'] },
     plugins: [react(), tailwindcss()],
     server: {
       port: 5173,

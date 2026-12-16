@@ -6806,3 +6806,39 @@ select:focus-visible {
   .login-page .login-divider { margin: 10px 0; }
   .login-page .login-form .dev-notice { padding-block: 6px; margin-bottom: 10px; }
 }
+
+/* Website ICP registration: public and authenticated pages share the official link. */
+.icp-record {
+  display: inline-block;
+  color: #65748c;
+  font-size: 12px;
+  line-height: 1.6;
+  padding-block: 2px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.icp-record:hover, .icp-record:focus-visible {
+  color: #3d65ec;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.icp-record:focus-visible { outline: 2px solid #7998ef; outline-offset: 3px; }
+.login-site-registration {
+  grid-column: 1 / -1;
+  padding: 8px 18px calc(12px + env(safe-area-inset-bottom));
+  text-align: center;
+}
+@media (min-width: 900px) {
+  .login-page { position: relative; padding-bottom: 32px; }
+  .login-site-registration {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 4px;
+    padding: 0 18px;
+  }
+}
+
+@media (min-width: 900px) and (max-height: 760px) {
+  .login-page--register .login-form-side { padding-block: 8px; }
+  .login-page--register .login-form .phone-auth-form { gap: 7px; }
+}

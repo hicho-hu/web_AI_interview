@@ -10,6 +10,7 @@ import { queryClient } from "../app/query";
 
 import LegalDocument from "../features/legal/LegalDocument";
 import LegalFooter from "../components/common/LegalFooter";
+import IcpRecord from "../components/common/IcpRecord";
 import { legalDocuments, type LegalKind } from "../features/legal/content";
 import PhoneAuth, { type PhoneAuthMode } from "../features/accounts/PhoneAuth";
 import type { LoginResult } from "../types/domain";
@@ -257,9 +258,10 @@ export default function Login() {
               },
             ]}
           />
-          <LegalFooter compact />
+          <LegalFooter compact showRegistration={false} />
         </div>
       </section>
+      <div className="login-site-registration"><IcpRecord /></div>
       <Modal
         title={policy ? legalDocuments[policy].title : ""}
         open={!!policy}

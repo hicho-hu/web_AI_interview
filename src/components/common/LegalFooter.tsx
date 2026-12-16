@@ -1,9 +1,12 @@
 import { Link } from "react-router-dom";
+import IcpRecord from "./IcpRecord";
 import { operator } from "../../features/legal/content";
 export default function LegalFooter({
   compact = false,
+  showRegistration = true,
 }: {
   compact?: boolean;
+  showRegistration?: boolean;
 }) {
   return (
     <footer
@@ -26,6 +29,7 @@ export default function LegalFooter({
       <p>
         © {new Date().getFullYear()} {operator} 版权所有
       </p>
+      {showRegistration && <p className="legal-footer-registration"><IcpRecord /></p>}
       {!compact && (
         <p>AI生成内容仅供面试练习参考，不构成招聘评价或录用承诺。</p>
       )}
