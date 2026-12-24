@@ -1,3 +1,4 @@
+import ChartBoundary from "../components/charts/ChartBoundary";
 import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -118,7 +119,7 @@ export default function Dashboard() {
               <Sparkles size={15} />
             </span>
             <div>
-              <b>AI面试官</b>
+              <b>天天AI面试</b>
               <span>聊聊你最有成就感的项目？</span>
             </div>
             <i />
@@ -220,9 +221,9 @@ export default function Dashboard() {
               综合评分
             </span>
           </div>
-          <Suspense fallback={<Loading />}>
+          <ChartBoundary><Suspense fallback={<Loading />}>
             <TrendChart items={items} />
-          </Suspense>
+          </Suspense></ChartBoundary>
         </section>
         <details className="panel steps-panel copy-details">
           <summary>使用指南</summary>

@@ -38,6 +38,8 @@ import { VipUpgradeCard } from "../features/billing/VipUpgrade";
 import "../styles/question-practice.css";
 import "../styles/billing-compact.css";
 
+import WeChatCheckout from "../features/billing/WeChatCheckout";
+
 type Checkout = { product: Product; order?: BillingOrder };
 type PaymentPhase = "review" | "creating" | "paying" | "success";
 const orderLabels: Record<BillingOrder["status"], string> = {
@@ -61,6 +63,7 @@ export default function Billing() {
   const [billingTab, setBillingTab] = useState("products");
   const [productGroup, setProductGroup] = useState("TRAINING");
   const [checkout, setCheckout] = useState<Checkout | null>(null);
+  const [wechatOrder, setWechatOrder] = useState<BillingOrder | null>(null);
   const [phase, setPhase] = useState<PaymentPhase>("review");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -88,7 +91,9 @@ export default function Billing() {
     queryFn: () => api.orders(page),
     enabled: billingTab === "orders",
   });
-  const canPay =
+  const wechatEnabled = catalog.data?.wechat_payment_methods?.includes("NATIVE") === true;
+  const wechatTest = wechatEnabled && catalog.data?.wechat_test_payment === true;
+  const canPay = wechatEnabled ||
     (catalog.data?.mock_payment_enabled ??
       catalog.data?.development_mock_payment) === true;
   const productGroups = purchaseGroups(catalog.data?.items || []);
@@ -100,6 +105,7 @@ export default function Billing() {
 
   function openCheckout(product: Product, order?: BillingOrder) {
     if (locked.current) return;
+    setWechatOrder(null);
     setCheckout({ product, order });
     setPhase("review");
     setError(null);
@@ -135,6 +141,7 @@ export default function Billing() {
     });
   }
   async function purchased(order: BillingOrder, product: Product) {
+    setWechatOrder(null);
     setCheckout({ product, order });
     setPhase("success");
     completePurchase(userId, order);
@@ -159,11 +166,11 @@ export default function Billing() {
         void queryClient.invalidateQueries({ queryKey: ["orders", userId] });
         if (
           order.status === "PENDING" &&
-          (order.amount_minor !== checkout.product.amount_minor ||
+          (order.amount_minor !== (wechatTest ? 1 : checkout.product.amount_minor) ||
             !sameCredits(order, checkout.product) ||
             order.currency !== checkout.product.currency)
         ) {
-          setNotice("套餐信息已更新，请确认下方订单金额和权益后再模拟支付。");
+          setNotice("套餐信息已更新，请确认下方订单金额和权益后继续支付。");
           setPhase("review");
           return;
         }
@@ -178,6 +185,7 @@ export default function Billing() {
       }
       if (userStorageKey(useSession.getState().user) !== userId) return;
       setPhase("paying");
+      if (wechatEnabled) { setWechatOrder(order); return; }
       // This authenticated endpoint simulates a successful callback when enabled.
       // The server changes the order and grants the credits in one transaction.
       const paid = await api.mockPay(
@@ -201,7 +209,7 @@ export default function Billing() {
     }
   }
   const receipt = checkout?.order;
-  const amount = receipt?.amount_minor ?? checkout?.product.amount_minor ?? 0;
+  const amount = receipt?.amount_minor ?? (wechatTest ? 1 : checkout?.product.amount_minor ?? 0);
   const currency = receipt?.currency ?? checkout?.product.currency ?? "CNY";
   const rewardsContent = (
     <section
@@ -535,6 +543,7 @@ export default function Billing() {
         ]}
       />
       <Modal
+        centered
         open={!!checkout}
         title={phase === "success" ? "权益购买成功" : "确认购买权益"}
         closable={!submitting}
@@ -593,16 +602,11 @@ export default function Billing() {
           ) : (
             <div className="billing-checkout">
               <p className="billing-checkout-name">{checkout.product.name}</p>
+              {(receipt ? receipt.wechat_test_payment : wechatTest) && <div className="info-banner" role="status">开发联调实付 ¥0.01，套餐权益按所选方案发放。</div>}
               <dl>
                 <div>
                   <dt>本次增加</dt>
                   <dd>{creditsText(receipt ?? checkout.product)}</dd>
-                </div>
-                <div>
-                  <dt>次数明细</dt>
-                  <dd className="billing-credit-breakdown">
-                    {creditsText(receipt ?? checkout.product)}
-                  </dd>
                 </div>
                 <div>
                   <dt>订单金额</dt>
@@ -618,37 +622,30 @@ export default function Billing() {
                   天内且从未成功支付的用户首单可购，退款不恢复资格。
                 </p>
               )}
+              {!wechatOrder && <>
               <p className="billing-payment-label">支付方式</p>
               <div className="billing-payment selected">
-                <CreditCard size={20} />
-                <span>
-                  <strong>模拟支付</strong>
-                  <small>模拟成功回调，立即发放权益</small>
-                </span>
+                {wechatEnabled ? <Wallet size={20} /> : <CreditCard size={20} />}
+                <span><strong>{wechatEnabled ? "微信支付" : "模拟支付"}</strong>
+                  <small>{wechatEnabled ? "使用微信扫码，付款后自动到账" : "模拟成功回调，立即发放权益"}</small></span>
                 <CheckCircle2 size={18} />
               </div>
-              <div className="billing-payment unavailable" aria-disabled="true">
-                <Wallet size={20} />
-                <span>微信支付</span>
-                <small>暂不可用</small>
-              </div>
-              <div className="billing-payment unavailable" aria-disabled="true">
-                <Wallet size={20} />
-                <span>支付宝</span>
-                <small>暂不可用</small>
-              </div>
-              <p className="billing-payment-note">
-                本次为模拟交易，不会跳转支付应用或产生真实扣款。
-              </p>
+              </>}
+              {!wechatEnabled && <p className="billing-payment-note">本次为模拟交易，不会产生真实扣款。</p>}
+              {wechatOrder && <WeChatCheckout orderId={wechatOrder.id}
+                onPrepared={prepared => setCheckout(current => current ? { ...current, order: prepared } : current)}
+                onPaid={paid => purchased(paid, checkout.product)}
+                onClosed={closed => { completePurchase(userId, closed); setWechatOrder(null); setCheckout(null); void syncBalance(); }} />}
               {notice && (
                 <div className="info-banner" role="status">
                   {notice}
                 </div>
               )}
               {error !== null && <ErrorState error={error} />}
+              {!wechatOrder && <>
               <button
                 className="btn primary full"
-                disabled={submitting || !canPay}
+                disabled={submitting || !canPay || !!wechatOrder}
                 onClick={() => void pay()}
               >
                 {submitting ? (
@@ -659,9 +656,10 @@ export default function Billing() {
                 {phase === "creating"
                   ? "正在创建订单…"
                   : phase === "paying"
-                    ? "模拟支付回调中…"
-                    : `确认购买 · 模拟支付 ${money(amount, currency)}`}
+                    ? (wechatEnabled ? "请使用微信扫码支付" : "模拟支付回调中…")
+                    : `确认购买 · ${wechatEnabled ? "微信支付" : "模拟支付"} ${money(amount, currency)}`}
               </button>
+              </>}
               {receipt && (
                 <small className="billing-checkout-order">
                   订单号：{receipt.id} · 关闭后可在购买记录继续支付

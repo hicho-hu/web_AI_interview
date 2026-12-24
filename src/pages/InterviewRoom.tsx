@@ -1,3 +1,4 @@
+import ProductLogo from '../components/common/ProductLogo';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -5,7 +6,6 @@ import { App } from 'antd';
 import {
   ArrowLeft,
   ArrowRight,
-  AudioLines,
   Check,
   ChevronDown,
   Clock3,
@@ -233,11 +233,11 @@ function TextInterviewRoom() {
         <section className="panel interviewer-panel">
           <div className="interviewer-portrait">
             <div className="interviewer-halo">
-              <AudioLines size={48} strokeWidth={1.4} />
+              <ProductLogo alt="天天AI面试" />
             </div>
             <span className="interviewer-online">
               <i />
-              AI面试官
+              天天AI面试
             </span>
           </div>
           <div className="interviewer-intro">
@@ -256,7 +256,7 @@ function TextInterviewRoom() {
             <span />
             <span />
             <span />
-            <small>AI面试官</small>
+            <small>天天AI面试</small>
           </div>
         </section>
         <section className="answer-column">

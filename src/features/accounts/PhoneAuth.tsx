@@ -18,8 +18,10 @@ export default function PhoneAuth({
   onComplete,
   onBusy,
   onModeChange,
+  allowRegistration = true,
 }: {
   agreed: boolean;
+  allowRegistration?: boolean;
   agreement: ReactNode;
   onComplete: (value: LoginResult) => Promise<void>;
   onBusy: (value: boolean) => void;
@@ -305,7 +307,7 @@ export default function PhoneAuth({
             密码登录
           </button>
         )}
-        {mode !== "REGISTER" && (
+        {allowRegistration && mode !== "REGISTER" && (
           <button
             className="text-link"
             type="button"

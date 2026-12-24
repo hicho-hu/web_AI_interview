@@ -1,3 +1,4 @@
+import ProductLogo from '../components/common/ProductLogo';
 import { closingMessage } from '../features/interviews/closing';
 import InterviewScene from '../features/media/InterviewScene';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -771,7 +772,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
           <div className="conversation-stage-heading">
             <span className="inline">
               <AudioLines size={17} />
-              AI面试官
+              天天AI面试
             </span>
             {active && (
               <span className="continuous-recording">
@@ -810,7 +811,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
               <InterviewScene canvas={scene} />
             ) : (
               <div className="conversation-orb">
-                <AudioLines size={76} strokeWidth={1.3} />
+                <ProductLogo alt="天天AI面试" />
               </div>
             )}
             <h2>{labels[phase]}</h2>

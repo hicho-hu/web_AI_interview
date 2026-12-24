@@ -29,12 +29,12 @@ export default function PracticeConversation({
         <Fragment key={round.round_no}>
           <article
             className="practice-chat-message is-interviewer"
-            aria-label={`AI面试官第${round.round_no}轮提问`}
+            aria-label={`天天AI面试第${round.round_no}轮提问`}
           >
             <AIInterviewerAvatar />
             <div className="practice-chat-content">
               <div className="practice-chat-meta">
-                <strong>AI面试官</strong>
+                <strong>天天AI面试</strong>
                 <span>
                   {round.round_no === 1 ? '首问' : '深入追问'} · 第{' '}
                   {round.round_no} 轮

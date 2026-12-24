@@ -172,7 +172,7 @@ export function drawInterviewScene(
   }
   ctx.fillStyle = '#f2f6ff';
   ctx.font = '600 22px sans-serif';
-  ctx.fillText('AI面试官', 36, 45);
+  ctx.fillText('天天AI面试', 36, 45);
   ctx.fillText('我 · 摄像头', 670, 45);
   ctx.font = '16px sans-serif';
   ctx.fillStyle = '#a9bad5';
@@ -182,7 +182,7 @@ export function drawInterviewScene(
       ? `${Math.floor(seconds / 60)
           .toString()
           .padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`
-      : 'AI面试官',
+      : '天天AI面试',
     1150,
     45,
   );
@@ -243,7 +243,7 @@ export default function InterviewScene({ canvas }: { canvas: HTMLCanvasElement |
       className="interview-scene"
       ref={ref}
       role="img"
-      aria-label="完整分屏画面：左侧 AI面试官数字人，右侧我的摄像头"
+      aria-label="完整分屏画面：左侧 天天AI面试数字人，右侧我的摄像头"
     />
   );
 }

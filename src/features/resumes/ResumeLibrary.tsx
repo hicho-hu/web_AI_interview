@@ -15,8 +15,10 @@ export default function ResumeLibrary({
   selectedId,
   onSelect,
   onBusy,
+  onUploaded,
 }: {
   selectedId?: string;
+  onUploaded?: (record: Resume) => void;
   onSelect?: (id: string) => void;
   onBusy?: (busy: boolean) => void;
 }) {
@@ -111,6 +113,7 @@ export default function ResumeLibrary({
       if (ticket.reused && current.parse_status === 'FAILED' && current.task_id)
         await api.retryTask(current.task_id);
       const ready = await awaitReady(ticket.resume_id!);
+      if (ready) onUploaded?.(ready);
       if (ready)
         void message.success(
           ticket.reused

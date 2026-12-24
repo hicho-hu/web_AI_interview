@@ -1,3 +1,4 @@
+import ResourceError from "../components/common/ResourceError";
 import {
   Component,
   lazy,
@@ -29,6 +30,8 @@ const NewInterview = lazy(() => import("../pages/NewInterview"));
 const Room = lazy(() => import("../pages/InterviewRoom"));
 const Report = lazy(() => import("../pages/Report"));
 const History = lazy(() => import("../pages/History"));
+const SharedLanding = lazy(() => import("../pages/SharedLanding"));
+const ResumeImport = lazy(() => import("../pages/ResumeImport"));
 const Profile = lazy(() => import("../pages/Profile"));
 const Billing = lazy(() => import("../pages/Billing"));
 const Invitations = lazy(() => import("../pages/Invitations"));
@@ -71,6 +74,7 @@ class ErrorBoundary extends Component<
 }
 const router = createBrowserRouter([
   {
+    errorElement: <ResourceError />,
     element: (
       <>
         <Outlet />
@@ -79,6 +83,8 @@ const router = createBrowserRouter([
     ),
     children: [
       { path: "/login", element: <Login /> },
+      { path: "/resume-upload", element: <ResumeImport /> },
+      { path: "/shared/:token", element: <SharedLanding /> },
       { path: "/terms", element: <Legal kind="terms" /> },
       { path: "/privacy", element: <Legal kind="privacy" /> },
       { path: "/disclaimer", element: <Legal kind="disclaimer" /> },
@@ -138,7 +144,7 @@ export default function Application() {
             <a className="skip-link" href="#main-content">
               跳到主要内容
             </a>
-            <Suspense fallback={<Loading label="正在打开AI面试官…" />}>
+            <Suspense fallback={<Loading label="正在打开天天AI面试…" />}>
               <RouterProvider router={router} />
             </Suspense>
           </App>

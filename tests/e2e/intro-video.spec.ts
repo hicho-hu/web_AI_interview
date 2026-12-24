@@ -6,7 +6,7 @@ test('开屏宣传视频可加载与播放，手机端完整显示', async ({ pa
   expect(media.headers()['content-type']).toContain('video/mp4');
   await page.goto('/login');
   await page.getByRole('tab', { name: '体验账号', exact: true }).click();
-  const video = page.getByLabel('AI面试官介绍视频', { exact: true });
+  const video = page.getByLabel('天天AI面试介绍视频', { exact: true });
   await expect(video).toBeVisible();
   const box = await video.boundingBox();
   expect(box!.y).toBeLessThan(220);
@@ -35,6 +35,6 @@ test('开屏只显示体验账号，邮箱登录和注册入口已移除', async
   await expect(page.getByRole('tab', { name: /邮箱登录|注册账号/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '忘记密码' })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  expect((await page.getByLabel('AI面试官介绍视频').boundingBox())!.y).toBeLessThan(180);
+  expect((await page.getByLabel('天天AI面试介绍视频').boundingBox())!.y).toBeLessThan(180);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

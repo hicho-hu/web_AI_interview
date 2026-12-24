@@ -221,6 +221,12 @@ export const api = {
           { product_code: productCode },
           key,
         ),
+  wechatPay: (id: string) => request<{
+    status: "PENDING" | "PAID"; method?: "NATIVE"; code_url?: string;
+    expires_at?: string; order?: BillingOrder;
+  }>("POST", `/billing/orders/${id}/wechat-pay`, { method: "NATIVE" }, `wechat-native:${id}`),
+  wechatQuery: (id: string) => request<BillingOrder>("POST", `/billing/orders/${id}/wechat-pay/query`, {}),
+  wechatClose: (id: string) => request<BillingOrder>("POST", `/billing/orders/${id}/wechat-pay/close`, {}, `wechat-close:${id}`),
   mockPay: async (id: string, key: string) =>
     demo()
       ? mock.mockPay(id)

@@ -55,7 +55,7 @@ Web `/api/` 的读取超时为 300 秒，以覆盖真题回答等客户端最长
 
 参考：[CSP img-src](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/img-src)、[浏览器 download 属性](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/a#download)。
 
-## AI 面试官语音播放
+## 天天AI面试语音播放
 
 连续语音面试通过 `fetch` 读取 WAV/MP3，再由 Web Audio 解码、播放并混入整场录制。接口 `/media/{id}` 返回 200 仅表示成功获取媒体信息和签名地址；浏览器还需要读取该地址的响应，直连 OSS 时需匹配实际页面 Origin 的 CORS 响应头。
 

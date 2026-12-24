@@ -252,7 +252,7 @@ export default function QuestionPractice() {
                 {row.status === 'IN_PROGRESS' ? (
                   <>
                     <div className="practice-list-heading">
-                      <h2>和 AI 面试官过一遍</h2>
+                      <h2>和 天天AI面试过一遍</h2>
                       <span>
                         已回答{' '}
                         {row.rounds.filter((round) => round.answer).length} /{' '}

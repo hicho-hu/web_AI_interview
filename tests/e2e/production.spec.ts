@@ -2,23 +2,28 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { Resume, User } from '../../src/types/domain';
 test.skip(!process.env.PRODUCTION_PREVIEW, '仅验证已构建的生产产物');
-test('生产构建保留已配置的体验登录，独立演示和路由分包可运行', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/login');
-  await page.getByRole('tab', { name: '体验账号', exact: true }).click();
-  await expect(page.getByRole('button', { name: '使用邮箱登录', exact: true })).toHaveCount(0);
-  await page.getByRole('checkbox').check();
-
-  await expect(page.getByRole('button', { name: '进入我的练习空间' })).toBeVisible();
-  await page.getByRole('button', { name: '体验文字面试演示' }).click();
-  await expect(page.getByRole('heading', { name: /开始练习吧/ })).toBeVisible();
-  await page.getByRole('link', { name: '新建模拟面试' }).click();
-  await expect(page.getByLabel('岗位描述 JD')).toBeVisible();
-  await page.reload();
-  await expect(page.getByLabel('岗位描述 JD')).toBeVisible();
-  expect(errors).toEqual([]);
-});
+for (const width of [375, 1440]) {
+  test(`生产登录页 ${width}px：隐藏体验入口，保留手机注册与备案信息`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize({ width, height: 900 });
+    await page.route('**/api/v1/auth/methods', (route) => route.fulfill({
+      json: { code: 'OK', data: { purposes: { LOGIN: true, REGISTER: true, RESET_PASSWORD: true } } },
+    }));
+    await page.goto('/login');
+    await expect(page.getByRole('tab', { name: '手机号登录', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '体验账号', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '进入我的练习空间' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '体验文字面试演示' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: '浙ICP备2026112927号-1' })).toBeVisible();
+    await page.getByRole('button', { name: '注册账号', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '创建你的账号' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '验证并注册', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '体验账号', exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}
 
 function syntheticPDF() {
   const content = 'BT /F1 16 Tf 30 100 Td (Synthetic resume preview) Tj ET\n';

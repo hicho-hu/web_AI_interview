@@ -1,0 +1,101 @@
+.resume-import-page {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 28px 18px calc(24px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+.resume-import-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.resume-import-icon {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  background: #edf2ff;
+  color: #3d65ec;
+  border-radius: 16px;
+}
+.resume-import-header small {
+  color: #6e7d95;
+}
+.resume-import-page h1 {
+  font-size: 24px;
+  margin: 3px 0 0;
+}
+.resume-import-page h2 {
+  font-size: 19px;
+  margin: 0 0 12px;
+}
+.resume-import-description {
+  color: #6e7d95;
+  margin: 20px 0;
+  line-height: 1.8;
+}
+.resume-import-panel {
+  padding: 22px 18px;
+  border: 1px solid #e4e9f1;
+  border-radius: 18px;
+  background: #fff;
+  min-width: 0;
+}
+.resume-import-panel > .muted {
+  margin-bottom: 20px;
+}
+.resume-import-account {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  font-size: 14px;
+}
+.resume-import-account > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.resume-import-account > button {
+  flex: 0 0 auto;
+}
+.resume-import-success {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  margin-bottom: 22px;
+  background: #edf7ee;
+  color: #2f673e;
+  border-radius: 12px;
+}
+.resume-import-success > svg {
+  flex: 0 0 auto;
+}
+.resume-import-success p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.resume-import-tip {
+  color: #6e7d95;
+  line-height: 1.8;
+  font-size: 13px;
+  margin-top: 20px;
+}
+.resume-import-page .resume-library-toolbar {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.resume-import-page .resume-library-main strong {
+  overflow-wrap: anywhere;
+}
+.resume-import-page .resume-library-record {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.resume-import-page .phone-auth-links {
+  flex-wrap: wrap;
+}

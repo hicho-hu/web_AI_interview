@@ -55,6 +55,8 @@ export interface Product {
 export interface ProductCatalog {
   items: Product[];
   payment_enabled: boolean;
+  wechat_payment_methods?: ("NATIVE" | "JSAPI")[];
+  wechat_test_payment?: boolean;
   development_mock_payment: boolean;
   mock_payment_enabled?: boolean;
 }
@@ -81,6 +83,7 @@ export interface UsageRecord {
   created_at: string;
 }
 export interface BillingOrder {
+  wechat_test_payment?: boolean;
   new_user_only?: boolean;
   new_user_window_days?: number;
   vip_days?: number;

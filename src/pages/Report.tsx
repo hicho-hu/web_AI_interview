@@ -1,3 +1,4 @@
+import ChartBoundary from "../components/charts/ChartBoundary";
 import AppSelect from '../components/common/AppSelect';
 import { lazy, Suspense, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -220,9 +221,9 @@ export default function ReportPage() {
       </div>
       <div className="sim-dimension-layout">
         <div className="sim-radar">
-          <Suspense fallback={<Loading label="正在加载维度图…" />}>
+          <ChartBoundary><Suspense fallback={<Loading label="正在加载维度图…" />}>
             <ScoreRadar dimensions={report.dimensions} />
-          </Suspense>
+          </Suspense></ChartBoundary>
         </div>
         <div className="dimension-grid">
           {report.dimensions.map((dimension) => (

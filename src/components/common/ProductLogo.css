@@ -1,0 +1,24 @@
+.product-logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.brand .brand-mark {
+  background: transparent;
+  box-shadow: none;
+}
+.brand-mark > .product-logo {
+  border-radius: inherit;
+}
+.interviewer-halo > .product-logo {
+  width: 80%;
+  height: 80%;
+  border-radius: 18px;
+}
+.conversation-orb > .product-logo {
+  border-radius: inherit;
+}
+.ai-interviewer-avatar > .product-logo {
+  border-radius: inherit;
+}

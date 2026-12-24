@@ -1,3 +1,4 @@
+import ProductLogo from '../common/ProductLogo';
 import { creditsText } from '../../features/billing/credits';
 import VipAvatar from '../common/VipAvatar';
 import LegalFooter from '../common/LegalFooter';
@@ -16,7 +17,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  MessageSquare,
   Plus,
   Sparkles,
   UserRound,
@@ -34,15 +34,10 @@ export function Brand() {
   return (
     <Link to="/dashboard" className="brand">
       <span className="brand-mark">
-        <MessageSquare size={23} />
-        <span className="brand-bars">
-          <i />
-          <i />
-          <i />
-        </span>
+        <ProductLogo alt="" />
       </span>
       <span>
-        AI面试官<small>智能模拟面试</small>
+        天天AI面试<small>智能模拟面试</small>
       </span>
     </Link>
   );

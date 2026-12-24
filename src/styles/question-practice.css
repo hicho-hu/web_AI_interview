@@ -389,17 +389,6 @@
   color: #fff;
   box-shadow: 0 3px 9px #3d65ec26;
 }
-.ai-interviewer-avatar > span {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  border: 2px solid #fff;
-  border-radius: 4px;
-  padding: 1px 3px;
-  font: 700 8px/1.1 sans-serif;
-  color: #3d65ec;
-  background: #eef3ff;
-}
 .avatar.practice-chat-avatar {
   width: 40px;
   height: 40px;
@@ -798,10 +787,6 @@
     width: 32px;
     height: 32px;
     border-radius: 10px;
-  }
-  .ai-interviewer-avatar > svg {
-    width: 22px;
-    height: 22px;
   }
   .practice-chat-meta {
     gap: 5px;

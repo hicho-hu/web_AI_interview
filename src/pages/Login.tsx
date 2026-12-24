@@ -28,21 +28,23 @@ export default function Login() {
   const [policy, setPolicy] = useState<LegalKind | null>(null);
   const { token, login, clear } = useSession();
   const navigate = useNavigate();
+  const requestedReturn = new URLSearchParams(window.location.search).get("returnTo") || "";
+  const returnPath = /^\/shared\/[A-Za-z0-9_-]{24}$/.test(requestedReturn) ? requestedReturn : "/dashboard";
   const { message } = App.useApp();
-  if (token && !busy) return <Navigate to="/dashboard" replace />;
+  if (token && !busy) return <Navigate to={returnPath} replace />;
   async function completePhoneLogin(result: LoginResult) {
     queryClient.clear();
     login(result.access_token, result.user, "live");
     try {
       await api.ensureConsents(["PRIVACY", "TERMS", "AI_PROCESSING"]);
-      navigate("/dashboard", { replace: true });
+      navigate(returnPath, { replace: true });
     } catch (error) {
       clear();
       throw error;
     }
   }
   async function enter(demo: boolean) {
-    if (busy) return;
+    if (import.meta.env.PROD || busy) return;
     if (!agreed) {
       void message.warning("请先阅读并同意用户协议与隐私政策");
       return;
@@ -60,7 +62,7 @@ export default function Login() {
       queryClient.clear();
       login(result.access_token, result.user, demo ? "demo" : "live");
       await api.ensureConsents(["PRIVACY", "TERMS", "AI_PROCESSING"]);
-      navigate("/dashboard", { replace: true });
+      navigate(returnPath, { replace: true });
     } catch (e) {
       clear();
       setError(e);
@@ -106,12 +108,12 @@ export default function Login() {
               playsInline
               preload="metadata"
               poster="/media/ai-interview-intro-v5-poster.jpg"
-              aria-label="AI面试官介绍视频"
+              aria-label="天天AI面试介绍视频"
             >
               <source src="/media/ai-interview-intro-v5.mp4" type="video/mp4" />
               你的浏览器暂不支持视频播放，可直接开始面试体验。
             </video>
-            <figcaption>了解 AI 面试官</figcaption>
+            <figcaption>了解 天天AI面试</figcaption>
           </figure>
           <h1>
             下一次面试，
@@ -129,7 +131,7 @@ export default function Login() {
           </div>
         </div>
         <small className="login-copyright">
-          AI面试官 · PREPARE WITH CONFIDENCE
+          天天AI面试 · PREPARE WITH CONFIDENCE
         </small>
       </section>
       <section id="main-content" className="login-form-side">
@@ -138,7 +140,7 @@ export default function Login() {
             {entry === "experience"
               ? "体验账号"
               : {
-                  LOGIN: "欢迎来到AI面试官",
+                  LOGIN: "欢迎来到天天AI面试",
                   REGISTER: "创建你的账号",
                   PASSWORD: "密码登录",
                   RESET_PASSWORD: "找回登录密码",
@@ -178,7 +180,7 @@ export default function Login() {
                   />
                 ),
               },
-              {
+              ...(import.meta.env.DEV ? [{
                 key: "experience",
                 label: "体验账号",
                 disabled: busy,
@@ -255,7 +257,7 @@ export default function Login() {
                     </div>
                   </>
                 ),
-              },
+              }] : []),
             ]}
           />
           <LegalFooter compact showRegistration={false} />

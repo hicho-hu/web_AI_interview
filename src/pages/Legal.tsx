@@ -14,7 +14,7 @@ export default function LegalPage({ kind }: { kind: LegalKind | "support" }) {
   const title = kind === "support" ? "联系运营方" : legalDocuments[kind].title;
   useEffect(() => {
     const previous = document.title;
-    document.title = `${title} · AI面试官`;
+    document.title = `${title} · 天天AI面试`;
     window.scrollTo(0, 0);
     return () => {
       document.title = previous;
@@ -26,7 +26,7 @@ export default function LegalPage({ kind }: { kind: LegalKind | "support" }) {
         <Brand />
         <Link to="/dashboard">
           <ArrowLeft size={15} />
-          返回AI面试官
+          返回天天AI面试
         </Link>
       </header>
       <main id="main-content" className="legal-page-main">
@@ -56,7 +56,7 @@ export default function LegalPage({ kind }: { kind: LegalKind | "support" }) {
         <div className="legal-page-card">
           <span className="legal-page-eyebrow">
             <FileText size={15} />
-            AI面试官
+            天天AI面试
           </span>
           <h1>{title}</h1>
           <p className="legal-operator">运营主体：{operator}</p>
