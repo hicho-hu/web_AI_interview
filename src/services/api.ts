@@ -86,7 +86,18 @@ export type SupportRecord = {
   created_at?: string;
   updated_at?: string;
 };
+import type { BoundaryRequest, BoundaryVerdict } from "../features/media/InterviewTurnManager";
+
 export const api = {
+  realtimeDetail: (id: string) =>
+    request<Interview>('GET', `/interviews/${id}`, undefined, undefined, { timeout: 4500 }),
+  answerBoundary: (id: string, turnId: string, body: BoundaryRequest) =>
+    request<BoundaryVerdict>('POST', `/interviews/${id}/turns/${turnId}/answer-boundary`, body, undefined, {
+      timeout: 4500,
+    }),
+  realtimeMetrics: (id: string, samples: object[]) =>
+    request('POST', `/interviews/${id}/realtime-metrics`, { samples }),
+
   supportRecords: (page = 1) =>
     request<Page<SupportRecord>>("GET", `/feedback?page=${page}&page_size=20`),
   submitSupport: (body: FeedbackBody, key?: string) =>
@@ -322,7 +333,7 @@ export const api = {
   submit: async (
     id: string,
     turnId: string,
-    body: { text?: string; asset_id?: string; client_duration_ms?: number },
+    body: { text?: string; asset_id?: string; client_duration_ms?: number; skip_question?: boolean; supplement_to_turn_id?: string },
     key: string,
   ) =>
     demo()

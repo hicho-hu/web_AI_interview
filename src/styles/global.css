@@ -6842,3 +6842,28 @@ select:focus-visible {
   .login-page--register .login-form-side { padding-block: 8px; }
   .login-page--register .login-form .phone-auth-form { gap: 7px; }
 }
+
+.conversation-boundary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  margin: 12px 0;
+}
+.phase-thinking .conversation-orb {
+  animation: conversation-breathe 3s ease-in-out infinite;
+}
+.conversation-wait-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  color: var(--muted);
+  padding: 12px;
+}
+@keyframes conversation-breathe {
+  50% {
+    transform: scale(1.025);
+    opacity: 0.85;
+  }
+}

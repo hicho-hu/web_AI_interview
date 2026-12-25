@@ -23,6 +23,10 @@ interface Callbacks {
   onQuestionStarted?: (durationMs: number) => void;
   onCaption?: (cue: CaptionCue) => void;
   onSpeechDiscarded?: () => void;
+  onSpeechPause?: (quietMs: number) => void;
+  onSpeechResume?: () => void;
+  onVoiceFrame?: () => void;
+  onAnswerLimit?: () => void;
 }
 export class ConversationCapture {
   private context: AudioContext | null = null;
@@ -214,7 +218,11 @@ export class ConversationCapture {
         },
         (value) => this.callbacks.onUtterance(value),
         {
-          silenceMs: 800,
+          silenceMs: this.callbacks.onSpeechPause ? 400 : 800,
+          onPause: this.callbacks.onSpeechPause,
+          onResume: this.callbacks.onSpeechResume,
+          onVoice: this.callbacks.onVoiceFrame,
+          onLimit: this.callbacks.onAnswerLimit,
           onAudio: (frame) => this.callbacks.onMicrophoneFrame?.(frame, context.sampleRate),
           onDiscard: () => this.callbacks.onSpeechDiscarded?.(),
         },

@@ -42,6 +42,7 @@ import { ErrorState, Loading, ModeIcon } from '../components/common/ui';
 import { formatClock, modeLabels, processingTurn, remainingSeconds } from '../utils/interview';
 import type { Interview, Turn } from '../types/domain';
 import { randomUUID } from '../utils/uuid';
+import { InterviewTurnManager } from '../features/media/InterviewTurnManager';
 
 type Phase =
   | 'idle'
@@ -49,6 +50,7 @@ type Phase =
   | 'questioning'
   | 'listening'
   | 'speaking'
+  | 'thinking'
   | 'processing'
   | 'paused'
   | 'saving'
@@ -64,14 +66,27 @@ interface PendingAnswer {
   committed: boolean;
   endSession?: boolean;
   assetId?: string;
+  supplementTo?: string;
+  skipQuestion?: boolean;
   liveTranscript?: Promise<LiveTranscript | null>;
+}
+interface LiveAnswer {
+  channel?: LiveTranscription;
+  encoder: Pcm16Encoder | null;
+  cue: CaptionCue;
+  turnId: string;
+  awaitingNext: boolean;
+  supplementTo?: string;
+  queuedPcm: Uint8Array[];
+  manager?: InterviewTurnManager;
 }
 const labels: Record<Phase, string> = {
   idle: '准备开启连续面试',
   preparing: '正在准备录制设备',
   questioning: '面试官正在提问 · 开口即可打断',
-  listening: '面试官正在听你说 · 停顿后自动继续',
+  listening: '面试官正在聆听 · 表达完整后自动接续',
   speaking: '正在聆听你的回答',
+  thinking: '我在聆听，你可以继续思考和补充',
   processing: '正在分析回答 · 整场录制持续进行',
   paused: '对话已暂停 · 整场录制持续进行',
   saving: '正在保存整场面试',
@@ -100,14 +115,28 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
   const [captionsVisible, setCaptionsVisible] = useState(true);
   const [captionFallback, setCaptionFallback] = useState(false);
   const [streaming, setStreaming] = useState(false);
+  const [interactionNotice, setInteractionNotice] = useState('');
+  const [idleActions, setIdleActions] = useState(false);
+  const processingSince = useRef(0);
+  const slowReported = useRef(false);
+  const idleSince = useRef(Date.now());
+  const lastVoiceAt = useRef(0);
+  const switchSample = useRef<{ turnId: string; endedAt: number; responseId?: string } | null>(null);
+  const turnManager = useRef<InterviewTurnManager | null>(null);
   const streamingRef = useRef(false);
+  const streamAbort = useRef<AbortController | null>(null);
   const sendingTurn = useRef('');
   const streamedTurn = useRef('');
   const confirmedTurns = useRef(new Set(initial.current_question ? [initial.current_question.id] : []));
   const suppressedAudio = useRef(new Set<string>());
-  const live = useRef<{ channel?: LiveTranscription; encoder: Pcm16Encoder | null; cue: CaptionCue } | null>(
-    null,
-  );
+  const live = useRef<LiveAnswer | null>(null);
+  const unheardPreviousTurn = useRef<string | undefined>(undefined);
+  const earlySupplement = useRef<{
+    value: Utterance;
+    transcript?: Promise<LiveTranscript | null>;
+    supplementTo: string;
+  } | null>(null);
+  const skipNext = useRef(false);
   const capture = useRef<ConversationCapture | null>(null);
   const [scene, setScene] = useState<HTMLCanvasElement | null>(null);
   const itemRef = useRef(initial);
@@ -120,9 +149,9 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
   const savedResult = useRef<CaptureResult | null>(null);
   const allowLeave = useRef(false);
   const spoken = useRef('');
-  const operation = useRef<((value: Utterance, transcript?: Promise<LiveTranscript | null>) => void) | null>(
-    null,
-  );
+  const operation = useRef<
+    ((value: Utterance, transcript?: Promise<LiveTranscript | null>, supplementTo?: string) => void) | null
+  >(null);
   const captureEnded = useRef<() => void>(() => undefined);
   const memoryAtRisk = () => {
     const result = savedResult.current;
@@ -147,6 +176,42 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
   const item = detail.data;
   itemRef.current = item;
   const turn = item.current_question;
+  useEffect(() => {
+    processingSince.current = phase === 'processing' ? Date.now() : 0;
+    slowReported.current = false;
+  }, [phase]);
+  useEffect(() => {
+    if (
+      phase !== 'processing' ||
+      !processingSince.current ||
+      now - processingSince.current < 8000 ||
+      slowReported.current
+    )
+      return;
+    slowReported.current = true;
+    setInteractionNotice('服务响应较慢，正在恢复进度。录音会保留，你可以暂停后继续。');
+    void api
+      .realtimeMetrics(id, [
+        {
+          sample_id: randomUUID(),
+          client: 'WEB',
+          event: 'MODEL_WAIT',
+          outcome: 'TIMEOUT',
+          duration_ms: Math.min(600000, now - processingSince.current),
+          turn_id: turn?.id,
+        },
+      ])
+      .catch(() => undefined);
+  }, [now, phase, id, turn?.id]);
+  useEffect(() => {
+    if (!active || !['listening', 'thinking'].includes(phase)) return;
+    const quiet = now - idleSince.current;
+    if (quiet >= 15000)
+      setInteractionNotice(
+        quiet >= 30000 ? '你可以继续思考，或确认本轮回答完毕。' : '我在聆听，你可以慢慢思考后继续回答。',
+      );
+    setIdleActions(quiet >= 30000);
+  }, [now, active, phase]);
   const turns = useQuery({
     queryKey: ['turns', id],
     queryFn: () => api.turns(id),
@@ -200,6 +265,8 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       clearInterval(timer);
       window.removeEventListener('beforeunload', beforeUnload);
       live.current?.channel?.dispose();
+      turnManager.current?.dispose();
+      streamAbort.current?.abort();
       const current = capture.current;
       if (current?.active) void current.stop(true).catch(() => current.dispose());
       else current?.dispose();
@@ -236,15 +303,20 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         if (version !== answer.revision) continue;
         answer.committed = true;
       }
-      if (capture.current) capture.current.listening = false;
+      // Keep the microphone open while preparing the next question. New speech
+      // becomes an explicit supplement to the previous answer, not an answer to an unheard question.
+      unheardPreviousTurn.current = answer.turnId;
+      switchSample.current = { turnId: answer.turnId, endedAt: lastVoiceAt.current || Date.now() };
       if (!closing.current) setPhase('processing');
       const scope = `conversation-answer:${answer.id}`;
       const transcript = answer.liveTranscript
-        ? await Promise.race([answer.liveTranscript, sleep(350).then(() => null)])
+        ? await Promise.race([answer.liveTranscript, sleep(900).then(() => null)])
         : null;
       answer.endSession ??= endingRequested.current;
       const body = {
         ...(answer.endSession ? { end_session: true } : {}),
+        ...(answer.supplementTo ? { supplement_to_turn_id: answer.supplementTo } : {}),
+        ...(answer.skipQuestion ? { skip_question: true } : {}),
         asset_id: answer.assetId,
         client_duration_ms: Math.round(answer.duration),
         ...(transcript ? { live_transcript_id: transcript.transcriptId } : {}),
@@ -254,71 +326,110 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         setStreaming(true);
         await queryClient.cancelQueries({ queryKey: ['interview', id] });
         let receivedAudio = false;
-        await streamAnswer(id, answer.turnId, body, operationKey(scope), (event: AnswerEvent) => {
-          const current = capture.current;
-          if (!current) return;
-          if (event.type === 'transcript' && event.text) current.finalizeCandidate(answer.turnId, event.text);
-          if (event.type === 'closing') {
-            current.listening = false;
-            setPhase('closing');
-          }
-          if (!current.active || closing.current) return;
-          if (event.type === 'question' && event.turn_id && event.text) {
-            const next: Turn = {
-              id: event.turn_id,
-              question: event.text,
-              turn_no: event.turn_no!,
-              main_index: event.main_index!,
-              turn_type: event.turn_type!,
-              competency: event.competency!,
-              status: 'WAITING_ANSWER',
-              transcript: null,
-              task_id: null,
-              question_audio: null,
-              answer_media: null,
-              parent_turn_id: answer.turnId,
-            };
-            streamedTurn.current = next.id;
-            spoken.current = next.id;
-            receivedAudio = false;
-            if (pending.current === answer) pending.current = null;
-            const updated = { ...itemRef.current, current_question: next, current_turn_no: next.turn_no };
-            itemRef.current = updated;
-            queryClient.setQueryData(['interview', id], updated);
-            current.listening = true;
-          } else if (
-            event.type === 'audio_reset' &&
-            event.turn_id &&
-            !suppressedAudio.current.has(event.turn_id)
-          ) {
-            current.beginAudioStream();
-          } else if (
-            event.type === 'audio' &&
-            event.pcm &&
-            event.turn_id &&
-            !suppressedAudio.current.has(event.turn_id)
-          ) {
-            if (!receivedAudio) {
-              receivedAudio = true;
-              setPhase('questioning');
+        const controller = new AbortController();
+        streamAbort.current = controller;
+        let responseId: string | undefined;
+        await streamAnswer(
+          id,
+          answer.turnId,
+          body,
+          operationKey(scope),
+          (event: AnswerEvent) => {
+            if (controller.signal.aborted || streamAbort.current !== controller) return;
+            if (event.response_id) {
+              if (responseId && responseId !== event.response_id) return;
+              responseId = event.response_id;
             }
-            current.appendAudio(event.pcm, event.sample_rate!);
-          } else if (
-            event.type === 'audio_end' &&
-            event.turn_id &&
-            receivedAudio &&
-            !suppressedAudio.current.has(event.turn_id)
-          ) {
-            current.finishAudioStream();
-          } else if ((event.type === 'complete' || event.type === 'deferred') && event.interview) {
-            if (event.interview.current_question)
-              confirmedTurns.current.add(event.interview.current_question.id);
-            itemRef.current = event.interview;
-            queryClient.setQueryData(['interview', id], event.interview);
-            if (!receivedAudio && !suppressedAudio.current.has(event.interview.current_question?.id || ''))
-              spoken.current = '';
-          }
-        });
+            const current = capture.current;
+            if (!current) return;
+            if (event.type === 'transcript' && event.text)
+              current.finalizeCandidate(answer.turnId, event.text);
+            if (event.type === 'notice' && event.text) setInteractionNotice(event.text);
+            if (event.type === 'closing') {
+              current.listening = false;
+              setPhase('closing');
+            }
+            if (!current.active || closing.current) return;
+            if (switchSample.current && event.response_id)
+              switchSample.current.responseId = event.response_id;
+            if (event.type === 'question' && event.turn_id && event.text) {
+              const next: Turn = {
+                id: event.turn_id,
+                question: event.text,
+                turn_no: event.turn_no!,
+                main_index: event.main_index!,
+                turn_type: event.turn_type!,
+                competency: event.competency!,
+                status: 'WAITING_ANSWER',
+                transcript: null,
+                task_id: null,
+                question_audio: null,
+                answer_media: null,
+                parent_turn_id: answer.turnId,
+              };
+              streamedTurn.current = next.id;
+              spoken.current = next.id;
+              receivedAudio = false;
+              if (pending.current === answer) pending.current = null;
+              const updated = { ...itemRef.current, current_question: next, current_turn_no: next.turn_no };
+              itemRef.current = updated;
+              queryClient.setQueryData(['interview', id], updated);
+              current.listening = true;
+              idleSince.current = Date.now();
+              const supplement = live.current;
+              if (supplement?.awaitingNext) {
+                supplement.awaitingNext = false;
+                supplement.turnId = next.id;
+                supplement.cue.id = `candidate:${next.id}:${randomUUID()}`;
+                suppressedAudio.current.add(next.id);
+                activateLiveTranscription(supplement);
+                setPhase('speaking');
+              }
+              const savedSupplement = earlySupplement.current;
+              if (savedSupplement) {
+                earlySupplement.current = null;
+                suppressedAudio.current.add(next.id);
+                operation.current?.(
+                  savedSupplement.value,
+                  savedSupplement.transcript,
+                  savedSupplement.supplementTo,
+                );
+              }
+            } else if (
+              event.type === 'audio_reset' &&
+              event.turn_id &&
+              !suppressedAudio.current.has(event.turn_id)
+            ) {
+              current.beginAudioStream();
+            } else if (
+              event.type === 'audio' &&
+              event.pcm &&
+              event.turn_id &&
+              !suppressedAudio.current.has(event.turn_id)
+            ) {
+              if (!receivedAudio) {
+                receivedAudio = true;
+                setPhase('questioning');
+              }
+              current.appendAudio(event.pcm, event.sample_rate!);
+            } else if (
+              event.type === 'audio_end' &&
+              event.turn_id &&
+              receivedAudio &&
+              !suppressedAudio.current.has(event.turn_id)
+            ) {
+              current.finishAudioStream();
+            } else if ((event.type === 'complete' || event.type === 'deferred') && event.interview) {
+              if (event.interview.current_question)
+                confirmedTurns.current.add(event.interview.current_question.id);
+              itemRef.current = event.interview;
+              queryClient.setQueryData(['interview', id], event.interview);
+              if (!receivedAudio && !suppressedAudio.current.has(event.interview.current_question?.id || ''))
+                spoken.current = '';
+            }
+          },
+          controller.signal,
+        );
       } else await api.submit(id, answer.turnId, body, operationKey(scope));
       completeOperation(scope);
       if (pending.current === answer) pending.current = null;
@@ -329,7 +440,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         capture.current?.interrupt();
         spoken.current = '';
       }
-      const latest = await api.detail(id).catch(() => null);
+      const latest = await api.realtimeDetail(id).catch(() => null);
       if (
         latest &&
         (latest.current_question?.id !== answer.turnId ||
@@ -344,14 +455,23 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     } finally {
       sending.current = false;
       streamingRef.current = false;
+      streamAbort.current = null;
       setStreaming(false);
       if (!closing.current && capture.current && pending.current && !answer.committed)
         capture.current.listening = true;
       setRevision((n) => n + 1);
     }
   }
-  operation.current = (value, transcript) => {
+  operation.current = (value, transcript, supplementTo) => {
     if (closing.current) return;
+    if (
+      pending.current?.committed &&
+      sending.current &&
+      itemRef.current.current_question?.id === sendingTurn.current
+    ) {
+      earlySupplement.current = { value, transcript, supplementTo: supplementTo || sendingTurn.current };
+      return;
+    }
     if (pending.current) {
       if (pending.current.committed) return;
       const answer = pending.current;
@@ -381,7 +501,10 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       revision: 0,
       committed: false,
       liveTranscript: transcript,
+      supplementTo,
+      skipQuestion: skipNext.current,
     };
+    skipNext.current = false;
     pending.current = answer;
     submission.current = sending.current
       ? submission.current.then(async () => {
@@ -413,6 +536,53 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       : sendAnswer(answer);
     void submission.current.catch(() => undefined);
   };
+  function activateLiveTranscription(state: LiveAnswer) {
+    if (!itemRef.current.conversation_features?.live_transcription || state.awaitingNext || state.channel)
+      return;
+    state.channel = new LiveTranscription(
+      id,
+      state.turnId,
+      (text, final) => {
+        if (live.current !== state) return;
+        state.manager?.caption(text, final);
+        capture.current?.caption({ ...state.cue, text, final });
+      },
+      () => {
+        if (live.current === state) setCaptionFallback(true);
+      },
+      (text, verdict) => {
+        if (live.current === state) state.manager?.prediction(text, verdict);
+      },
+      state.supplementTo,
+    );
+    for (const bytes of state.queuedPcm) state.channel.push(bytes);
+    state.queuedPcm = [];
+  }
+  async function skipQuestion() {
+    const current = capture.current,
+      question = itemRef.current.current_question;
+    if (!current?.active || sending.current || !question || question.status !== 'WAITING_ANSWER') return;
+    setIdleActions(false);
+    if (current.speaking) {
+      skipNext.current = true;
+      current.flushSpeech();
+      return;
+    }
+    current.listening = false;
+    setPhase('processing');
+    try {
+      await api.submit(
+        id,
+        question.id,
+        { text: '【用户主动跳过本题】', skip_question: true },
+        operationKey(`skip:${id}:${question.id}`),
+      );
+      await refresh();
+    } catch (e) {
+      setError(e);
+      current.listening = true;
+    }
+  }
   async function speak(question: Turn, replay = false) {
     if (capture.current?.speaking) return;
     if (!capture.current?.active || closing.current || itemRef.current.status !== 'IN_PROGRESS') return;
@@ -450,12 +620,23 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     )
       return;
     if (processingTurn(turn?.status) || sending.current || turn?.status === 'FAILED') {
-      capture.current.listening = false;
-      setPhase('processing');
+      capture.current.listening = item.status === 'IN_PROGRESS' && turn?.status !== 'FAILED';
+      if (!sending.current) setPhase('processing');
       return;
     }
     if (item.status === 'IN_PROGRESS' && turn?.status === 'WAITING_ANSWER') {
       capture.current.listening = true;
+      const supplement = live.current;
+      if (supplement?.awaitingNext && supplement.turnId !== turn.id) {
+        supplement.awaitingNext = false;
+        supplement.turnId = turn.id;
+        supplement.cue.id = `candidate:${turn.id}:${randomUUID()}`;
+        suppressedAudio.current.add(turn.id);
+        confirmedTurns.current.add(turn.id);
+        activateLiveTranscription(supplement);
+        setPhase('speaking');
+        return;
+      }
       if (!pending.current && spoken.current !== turn.id) void speak(turn);
     }
   }, [active, item.status, turn?.id, turn?.status, revision, pausing, streaming]);
@@ -481,40 +662,102 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     const current = new ConversationCapture(userId, id, mode, {
       onSpeechStart: () => {
         setPhase('speaking');
+        setIdleActions(false);
+        setInteractionNotice('');
+        idleSince.current = Date.now();
         live.current?.channel?.dispose();
+        turnManager.current?.dispose();
         const question = itemRef.current.current_question;
         if (!question || closing.current) return;
+        const awaitingNext =
+          sending.current && pending.current?.committed === true && question.id === sendingTurn.current;
+        const supplementTo = awaitingNext
+          ? question.id
+          : unheardPreviousTurn.current !== question.id
+            ? unheardPreviousTurn.current
+            : undefined;
+        if (supplementTo) {
+          switchSample.current = null;
+          setInteractionNotice('正在记录你对上一问的补充。');
+        }
         suppressedAudio.current.add(question.id);
         const cue: CaptionCue = {
-          id: `candidate:${question.id}:${randomUUID()}`,
+          id: `${awaitingNext ? 'candidate-pending' : 'candidate'}:${question.id}:${randomUUID()}`,
           speaker: 'candidate',
           text: '',
           startMs: Math.max(0, current.elapsedMs - 300),
           endMs: current.elapsedMs,
           final: false,
         };
-        const state: NonNullable<typeof live.current> = { encoder: null, cue };
+        const state: LiveAnswer = {
+          encoder: null,
+          cue,
+          turnId: question.id,
+          awaitingNext,
+          supplementTo,
+          queuedPcm: [],
+        };
         live.current = state;
-        current.caption(cue);
-        if (itemRef.current.conversation_features?.live_transcription)
-          state.channel = new LiveTranscription(
-            id,
-            question.id,
-            (text, final) => current.caption({ ...state.cue, text, final }),
-            () => setCaptionFallback(true),
+        if (itemRef.current.conversation_features?.semantic_turn_completion) {
+          state.manager = new InterviewTurnManager(
+            (body) =>
+              state.awaitingNext
+                ? Promise.resolve(null)
+                : api.answerBoundary(id, state.turnId, {
+                    ...body,
+                    ...(state.supplementTo ? { supplement_to_turn_id: state.supplementTo } : {}),
+                  }),
+            () => {
+              if (live.current === state && !closing.current) current.flushSpeech();
+            },
+            (status) => {
+              if (closing.current || live.current !== state) return;
+              if (status === 'unavailable')
+                setInteractionNotice('自动判断暂不可用，录音继续保留，说完后可以点击“回答完毕”。');
+              else setPhase(status);
+            },
           );
+          turnManager.current = state.manager;
+        }
+        current.caption(cue);
+        if (!awaitingNext) activateLiveTranscription(state);
+      },
+      onSpeechPause: itemRef.current.conversation_features?.semantic_turn_completion
+        ? (quietMs) => {
+            if (!live.current?.awaitingNext) turnManager.current?.pause(quietMs);
+            if (quietMs >= 400 && quietMs < 550) live.current?.channel?.requestBoundary();
+          }
+        : undefined,
+      onSpeechResume: () => {
+        turnManager.current?.resume();
+        live.current?.channel?.speechStarted();
+        idleSince.current = Date.now();
+        setIdleActions(false);
+      },
+      onVoiceFrame: () => {
+        turnManager.current?.activity();
+        lastVoiceAt.current = Date.now();
+        idleSince.current = Date.now();
+      },
+      onAnswerLimit: () => {
+        setPhase('thinking');
+        setInteractionNotice('本轮录音已达到时长上限并保留，请确认后点击“回答完毕”。');
       },
       onMicrophoneFrame: (frame, sampleRate) => {
         const state = live.current;
         if (!state) return;
         state.encoder ||= new Pcm16Encoder(sampleRate);
-        state.channel?.push(state.encoder.push(frame));
+        const bytes = state.encoder.push(frame);
+        if (state.channel) state.channel.push(bytes);
+        else if (state.awaitingNext) state.queuedPcm.push(bytes);
         state.cue.endMs = current.elapsedMs;
       },
       onUtterance: (value) => {
+        turnManager.current?.dispose();
+        turnManager.current = null;
         const state = live.current;
         live.current = null;
-        operation.current?.(value, state?.channel?.finish());
+        operation.current?.(value, state?.channel?.finish(), state?.supplementTo);
       },
       onSpeechDiscarded: () => {
         live.current?.channel?.dispose();
@@ -522,6 +765,24 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         if (!closing.current) setPhase('listening');
       },
       onQuestionStarted: (durationMs) => {
+        unheardPreviousTurn.current = undefined;
+        const sample = switchSample.current;
+        if (sample) {
+          switchSample.current = null;
+          void api
+            .realtimeMetrics(id, [
+              {
+                sample_id: randomUUID(),
+                response_id: sample.responseId,
+                turn_id: sample.turnId,
+                client: 'WEB',
+                event: 'TURN_SWITCH',
+                outcome: 'OK',
+                duration_ms: Math.min(600000, Math.max(0, Date.now() - sample.endedAt)),
+              },
+            ])
+            .catch(() => undefined);
+        }
         const question = itemRef.current.current_question;
         if (closingSpeech.current) {
           current.caption({
@@ -549,6 +810,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         if (cue.speaker === 'candidate' && cue.text && !cue.final) setCaptionFallback(false);
       },
       onQuestionEnded: () => {
+        idleSince.current = Date.now();
         if (!closing.current) setPhase('listening');
       },
       onError: setError,
@@ -599,6 +861,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     live.current?.channel?.dispose();
     live.current = null;
     closing.current = true;
+    streamAbort.current?.abort();
     current.listening = false;
     current.interrupt();
     setPhase('saving');
@@ -817,12 +1080,42 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
             <h2>{labels[phase]}</h2>
             <p>
               {active
-                ? '开口回答，停顿后自动继续。'
+                ? '直接开口回答，系统根据表达内容接续提问；停顿时可以继续思考。'
                 : mode === 'VIDEO'
                   ? '视频对话 · 全程录制双方画面与声音'
                   : '语音对话 · 全程录制双方声音'}
             </p>
           </div>
+          {active && interactionNotice && (
+            <div className="info-banner" role="status">
+              {interactionNotice}
+            </div>
+          )}
+          {active && ['speaking', 'thinking'].includes(phase) && (
+            <div className="conversation-boundary-actions">
+              <button className="btn secondary" onClick={() => capture.current?.flushSpeech()}>
+                回答完毕，继续面试
+              </button>
+            </div>
+          )}
+          {active && idleActions && ['listening', 'thinking'].includes(phase) && (
+            <div className="conversation-boundary-actions">
+              <button className="btn secondary" onClick={() => void skipQuestion()}>
+                跳过本题
+              </button>
+              <button
+                className="btn secondary"
+                onClick={() => {
+                  turnManager.current?.hold();
+                  idleSince.current = Date.now();
+                  setIdleActions(false);
+                  setInteractionNotice('好的，请继续思考。');
+                }}
+              >
+                继续思考
+              </button>
+            </div>
+          )}
           <div className="conversation-question">
             <span>
               <Volume2 size={15} />
@@ -867,11 +1160,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
                       ? '开始面试并全程录制'
                       : '重新授权并继续面试'}
                 </button>
-                <p>
-                  {mode === 'VIDEO'
-                    ? '需允许浏览器使用麦克风和摄像头。'
-                    : '需允许浏览器使用麦克风。'}
-                </p>
+                <p>{mode === 'VIDEO' ? '需允许浏览器使用麦克风和摄像头。' : '需允许浏览器使用麦克风。'}</p>
               </div>
             )}
           {item.status === 'PREPARING' && <Loading label="正在生成问题和面试官语音…" />}

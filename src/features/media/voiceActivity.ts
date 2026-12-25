@@ -12,6 +12,9 @@ export class VoiceActivity {
   private voicedMs = 0;
   private quietMs = 0;
   private durationMs = 0;
+  private limited = false;
+  private resumePending = false;
+  private resumeMs = 0;
   private silenceWaiters = new Set<() => void>();
   enabled = false;
   constructor(
@@ -22,6 +25,10 @@ export class VoiceActivity {
       silenceMs?: number;
       onAudio?: (frame: Float32Array) => void;
       onDiscard?: () => void;
+      onPause?: (quietMs: number) => void;
+      onResume?: () => void;
+      onVoice?: () => void;
+      onLimit?: () => void;
     } = {},
   ) {}
   get active() {
@@ -36,9 +43,11 @@ export class VoiceActivity {
       this.reset();
       return;
     }
+    if (this.limited) return;
     const ms = (frame.length / this.sampleRate) * 1000;
     const rms = Math.sqrt(frame.reduce((sum, n) => sum + n * n, 0) / frame.length);
     const voiced = rms > (this.speaking ? 0.012 : 0.023);
+    if (voiced) this.options.onVoice?.();
     if (!this.speaking) {
       this.preRoll.push(frame);
       while (this.preRoll.reduce((n, f) => n + f.length, 0) > this.sampleRate * 0.35) this.preRoll.shift();
@@ -56,10 +65,32 @@ export class VoiceActivity {
     this.options.onAudio?.(frame);
     this.durationMs += ms;
     if (voiced) {
+      if (this.quietMs > 0) {
+        this.resumePending = true;
+        this.resumeMs = 0;
+      }
+      if (this.resumePending) {
+        this.resumeMs += ms;
+        if (this.resumeMs >= 160) {
+          this.resumePending = false;
+          this.options.onResume?.();
+        }
+      }
       this.quietMs = 0;
       this.voicedMs += ms;
-    } else this.quietMs += ms;
-    if (this.quietMs >= (this.options.silenceMs ?? 1600) || this.durationMs >= 170000) this.flush();
+    } else {
+      this.quietMs += ms;
+      this.resumeMs = 0;
+    }
+    if (this.durationMs >= 170000) {
+      if (this.options.onLimit) {
+        this.limited = true;
+        this.options.onLimit();
+      } else this.flush();
+    } else if (this.quietMs >= (this.options.silenceMs ?? (this.options.onPause ? 400 : 1600))) {
+      if (this.options.onPause) this.options.onPause(this.quietMs);
+      else this.flush();
+    }
   }
   flush() {
     if (!this.speaking || this.voicedMs < 240) {
@@ -86,6 +117,9 @@ export class VoiceActivity {
     this.preRoll = [];
     this.speaking = false;
     this.voicedMs = this.quietMs = this.durationMs = 0;
+    this.limited = false;
+    this.resumePending = false;
+    this.resumeMs = 0;
     this.silenceWaiters.forEach((resolve) => resolve());
     this.silenceWaiters.clear();
   }

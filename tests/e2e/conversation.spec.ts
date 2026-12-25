@@ -24,9 +24,11 @@ function questionWav() {
 for (const mode of ['VOICE', 'VIDEO'] as const) {
   for (const ending of ['automatic', 'manual', 'backup-failure'] as const) {
     if (mode === 'VIDEO' && ending === 'backup-failure') continue;
-    for (const transport of ['legacy', 'stream'] as const) {
-      if (transport === 'stream' && ending === 'backup-failure') continue;
+    for (const transport of ['legacy', 'stream', 'semantic', 'supplement'] as const) {
+      if (transport !== 'legacy' && ending === 'backup-failure') continue;
+      if (['semantic', 'supplement'].includes(transport) && ending !== 'automatic') continue;
       test(`${mode} ${ending} ${transport} 连续面试：打断、补充、暂停、整场记录与回放`, async ({ page }) => {
+        const semantic = transport === 'semantic' || transport === 'supplement';
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.addInitScript(() => {
@@ -99,8 +101,20 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
             return canvas.captureStream(24);
           };
         });
-        if (transport === 'stream')
-          await page.addInitScript(() => {
+        if (transport !== 'legacy')
+          await page.addInitScript((semantic: boolean) => {
+            (window as unknown as { __semantic: boolean }).__semantic = semantic;
+            const captionSockets: { onmessage: ((event: { data: string }) => void) | null }[] = [];
+            (window as unknown as { __completeSemantic: () => void }).__completeSemantic = () => {
+              for (const socket of captionSockets)
+                socket.onmessage?.({
+                  data: JSON.stringify({
+                    type: 'caption',
+                    text: '我负责组件开发，并通过性能测试验证了优化结果。',
+                    final: true,
+                  }),
+                });
+            };
             const nativeFetch = window.fetch.bind(window);
             window.fetch = async (...args) => {
               const response = await nativeFetch(...args);
@@ -128,6 +142,7 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
               onclose: (() => void) | null = null;
               captioned = false;
               constructor() {
+                captionSockets.push(this);
                 setTimeout(() => {
                   this.readyState = 1;
                   this.onopen?.();
@@ -150,7 +165,7 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
                     );
                 } else if (!this.captioned) {
                   this.captioned = true;
-                  emit({ type: 'caption', text: '我负责组件开发', final: false });
+                  emit({ type: 'caption', text: '我负责组件开发', final: semantic });
                 }
               }
               close() {
@@ -159,7 +174,7 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
               }
             }
             window.WebSocket = FakeSocket as unknown as typeof WebSocket;
-          });
+          }, semantic);
         const user: User = {
           uid: '10000000',
           id: '10000000',
@@ -210,8 +225,9 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
         };
         const item: Interview = {
           conversation_features: {
-            streaming_answers: transport === 'stream',
-            live_transcription: transport === 'stream',
+            streaming_answers: transport !== 'legacy',
+            semantic_turn_completion: semantic,
+            live_transcription: transport !== 'legacy',
           },
           id: 'continuous-fixture',
           job_profile_id: 'job',
@@ -235,6 +251,7 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
         const answers: string[] = [],
           completedTurns: Turn[] = [];
         const assets = new Map<string, { input: UploadInput; blob?: Buffer; ready?: boolean }>();
+        let semanticReady = false;
         let expired = false;
         let releaseAnswerUpload: (() => void) | undefined;
         let delayedAnswer = false;
@@ -262,8 +279,17 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
             path = new URL(request.url()).pathname;
           let data: unknown = {};
           if (path.endsWith('/auth/dev-login')) data = { access_token: 'fixture', expires_in: 3600, user };
+          else if (path.endsWith('/auth/methods'))
+            data = { purposes: { LOGIN: false, REGISTER: false, RESET_PASSWORD: false } };
           else if (path.endsWith('/users/me/consents'))
             data = request.method() === 'GET' ? { policy_version: '1.0', items: [] } : {};
+          else if (path.endsWith('/answer-boundary'))
+            data = {
+              revision: request.postDataJSON().revision,
+              available: true,
+              complete: semanticReady,
+              wait_ms: 800,
+            };
           else if (path.endsWith('/users/me')) data = user;
           else if (path.endsWith('/media/upload-url')) {
             const input = request.postDataJSON() as UploadInput;
@@ -347,6 +373,8 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
             expect(asset.ready).toBe(true);
             expect(request.headers()['idempotency-key']).toBeTruthy();
             const turnId = path.split('/').at(-2)!;
+            if (transport === 'supplement' && answers.length === 1)
+              expect(request.postDataJSON().supplement_to_turn_id).toBe('turn-1');
             answers.push(turnId);
             completedTurns.push({
               ...item.current_question!,
@@ -381,7 +409,7 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
               ];
               if (answers.length === 1) {
                 sequence.push({
-                  delay: 20,
+                  delay: transport === 'supplement' ? 1500 : 20,
                   event: {
                     type: 'question',
                     turn_id: next.id,
@@ -463,7 +491,7 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
           });
         });
         await page.goto('/login');
-  await page.getByRole('tab', { name: '体验账号', exact: true }).click();
+        await page.getByRole('tab', { name: '体验账号', exact: true }).click();
 
         await page.getByLabel('体验账号标识').fill('continuous-fixture');
         await page.getByRole('checkbox').check();
@@ -509,6 +537,15 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
         );
         await page.getByRole('button', { name: '继续对话', exact: true }).click();
         for (let i = 0; i < 2; i++) {
+          if (transport === 'supplement' && i === 1) {
+            await page.evaluate(async () => {
+              await new Promise((r) => setTimeout(r, 700));
+              (window as unknown as { __micGain: GainNode }).__micGain.gain.value = 0;
+              (window as unknown as { __completeSemantic: () => void }).__completeSemantic();
+            });
+            await expect.poll(() => answers.length).toBe(2);
+            continue;
+          }
           await expect(page.getByRole('heading', { name: '面试官正在提问 · 开口即可打断' })).toBeVisible();
           await page.evaluate(async () => {
             const g = window as unknown as { __micGain: GainNode; __micContext: AudioContext };
@@ -517,9 +554,18 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
             await new Promise((r) => setTimeout(r, 1000));
             g.__micGain.gain.value = 0;
           });
-          if (transport === 'stream')
+          if (transport !== 'legacy')
             await expect(page.getByRole('log', { name: '实时字幕' })).toContainText('我负责组件开发');
           if (i === 0) {
+            if (semantic) {
+              await page.waitForTimeout(2400);
+              expect(answers).toHaveLength(0);
+              expect(releaseAnswerUpload).toBeUndefined();
+              semanticReady = true;
+              await page.evaluate(() =>
+                (window as unknown as { __completeSemantic: () => void }).__completeSemantic(),
+              );
+            }
             await expect.poll(() => !!releaseAnswerUpload).toBe(true);
             // Resume during the upload, then let that upload complete during speech.
             await page.evaluate(() => {
@@ -537,6 +583,10 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
           }
           await expect.poll(() => answers.length).toBe(i + 1);
           if (i === 0) {
+            if (transport === 'supplement') {
+              await page.evaluate(() => { (window as unknown as { __micGain: GainNode }).__micGain.gain.value = 0.12; });
+              await expect(page.getByRole('heading', { name: '正在聆听你的回答' })).toBeVisible();
+            }
             await expect(
               page
                 .locator('.conversation-question')

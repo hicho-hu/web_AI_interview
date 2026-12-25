@@ -9,7 +9,10 @@ const applicationServer = {
   url: baseURL,
   reuseExistingServer: !process.env.ISOLATED_BACKEND && !syntheticOSS,
   timeout: 30000,
-  ...(syntheticOSS ? { env: { OSS_UPLOAD_TARGET: 'http://127.0.0.1:5198' } } : {}),
+  env: {
+    ...(process.env.ISOLATED_BACKEND ? { VITE_CACHE_DIR: `node_modules/.vite-e2e-${port}` } : {}),
+    ...(syntheticOSS ? { OSS_UPLOAD_TARGET: 'http://127.0.0.1:5198' } : {}),
+  },
 };
 export default defineConfig({
   testDir: './tests/e2e',

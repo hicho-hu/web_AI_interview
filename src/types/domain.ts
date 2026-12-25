@@ -160,6 +160,16 @@ export interface Interview {
   conversation_features?: {
     streaming_answers: boolean;
     live_transcription?: boolean;
+    semantic_turn_completion?: boolean;
+    realtime_protocol?: number;
+    turn_policy?: {
+      pause_check_ms: number;
+      explicit_end_ms: number;
+      complete_ms: number;
+      thinking_hint_ms: number;
+      idle_hint_ms: number;
+      idle_actions_ms: number;
+    };
   };
   id: string;
   job_profile_id: string;

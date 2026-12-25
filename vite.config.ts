@@ -13,11 +13,14 @@ export default defineConfig(({ mode }) => {
     ...ossMediaProxy(ossTarget),
   };
   return {
+    cacheDir: process.env.VITE_CACHE_DIR || 'node_modules/.vite',
     // Prebuild the upload SDK so the first resume upload cannot trigger a late optimizer reload.
-    optimizeDeps: { include: ['ali-oss', 'echarts/core', 'echarts/charts', 'echarts/components', 'echarts/renderers'] },
+    optimizeDeps: {
+      include: ['ali-oss', 'echarts/core', 'echarts/charts', 'echarts/components', 'echarts/renderers'],
+    },
     plugins: [react(), tailwindcss()],
     server: {
-      warmup: { clientFiles: ["./src/components/charts/Charts.tsx", "./src/pages/Dashboard.tsx"] },
+      warmup: { clientFiles: ['./src/components/charts/Charts.tsx', './src/pages/Dashboard.tsx'] },
       port: 5173,
       strictPort: true,
       proxy,
