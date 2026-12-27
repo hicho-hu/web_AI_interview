@@ -6,6 +6,7 @@ import { api } from '../../services/api';
 import { uploadFile } from './upload';
 import { ErrorState } from '../../components/common/ui';
 import { formatClock } from '../../utils/interview';
+import { PracticeCaptions } from './PracticeCaptions';
 
 export default function Recorder({
   mode,
@@ -17,6 +18,8 @@ export default function Recorder({
   onDirty,
   autoUpload = false,
   onUploadingChange,
+  liveRound,
+  onLiveTranscript,
 }: {
   mode: Mode;
   interviewId?: string;
@@ -27,6 +30,8 @@ export default function Recorder({
   onDirty: (dirty: boolean) => void;
   autoUpload?: boolean;
   onUploadingChange?: (busy: boolean) => void;
+  liveRound?: number;
+  onLiveTranscript?: (text: string) => void;
 }) {
   const [state, setState] = useState<'idle' | 'recording' | 'ready' | 'uploading'>('idle');
   const [blob, setBlob] = useState<Blob | null>(null);
@@ -36,6 +41,12 @@ export default function Recorder({
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<unknown>(null);
   const [consent, setConsent] = useState(false);
+  const [caption, setCaption] = useState('');
+  const [captionNotice, setCaptionNotice] = useState('');
+  const captionPanel = useRef<HTMLDivElement>(null);
+  const startingCapture = useRef(false);
+  const captions = useRef<PracticeCaptions | null>(null);
+  const finalCaption = useRef<Promise<string | null> | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
@@ -49,6 +60,7 @@ export default function Recorder({
     mounted.current = true;
     return () => {
       mounted.current = false;
+      captions.current?.dispose();
       if (recorder.current?.state === 'recording') recorder.current.stop();
       stream.current?.getTracks().forEach((t) => t.stop());
       if (timer.current) clearInterval(timer.current);
@@ -69,7 +81,9 @@ export default function Recorder({
   useEffect(() => {
     if (disabled && recorder.current?.state === 'recording') recorder.current.stop();
   }, [disabled]);
+  useEffect(() => { if (captionPanel.current) captionPanel.current.scrollTop = captionPanel.current.scrollHeight; }, [caption]);
   async function start() {
+    if (startingCapture.current || recorder.current?.state === 'recording') return;
     setError(null);
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
       setError(new Error('此浏览器无法录制。请使用 HTTPS 或 localhost，并升级浏览器；也可文字作答。'));
@@ -79,6 +93,7 @@ export default function Recorder({
       setError(new Error('请先勾选本次录音录像授权'));
       return;
     }
+    startingCapture.current = true;
     try {
       await api.ensureConsents(mode === 'VIDEO' ? ['MICROPHONE', 'CAMERA'] : ['MICROPHONE']);
       const media = await navigator.mediaDevices.getUserMedia({
@@ -117,6 +132,7 @@ export default function Recorder({
         if (e.data.size) chunks.push(e.data);
       };
       rec.onstop = () => {
+        finalCaption.current = captions.current?.finish() || null;
         if (timer.current) clearInterval(timer.current);
         media.getTracks().forEach((t) => t.stop());
         if (!mounted.current) return;
@@ -138,6 +154,17 @@ export default function Recorder({
           if (rec.state === 'recording') rec.stop();
         };
       });
+      captions.current?.dispose();
+      finalCaption.current = null;
+      setCaption(''); setCaptionNotice('');
+      if (practiceId && liveRound) captions.current = new PracticeCaptions(media, practiceId, liveRound,
+        (value) => { if (mounted.current) setCaption(value); },
+        () => { if (mounted.current) setCaptionNotice('实时识别暂不可用，录音继续，停止后将自动补全文字。'); });
+      if (captions.current && !await captions.current.prepare()) {
+        captions.current.dispose(); captions.current = null;
+        setCaptionNotice('实时识别暂不可用，录音继续，停止后将自动补全文字。');
+      }
+      if (!mounted.current) { captions.current?.dispose(); media.getTracks().forEach(t => t.stop()); return; }
       recorder.current = rec;
       setBlob(null);
       uploaded.current = null;
@@ -167,7 +194,7 @@ export default function Recorder({
             )
           : e,
       );
-    }
+    } finally { startingCapture.current = false; }
   }
   async function upload(recordedBlob = blob, recordedDuration = duration) {
     if (!recordedBlob) return;
@@ -175,6 +202,13 @@ export default function Recorder({
     onUploadingChange?.(true);
     setError(null);
     try {
+      const transcript = await finalCaption.current;
+      if (!mounted.current) return;
+      if (transcript && onLiveTranscript) {
+        onLiveTranscript(transcript);
+        setBlob(null); setState('idle'); onDirty(false);
+        return;
+      }
       if (!uploaded.current) {
         const ticket = await uploadFile(
           recordedBlob,
@@ -246,6 +280,13 @@ export default function Recorder({
           </span>
         )}
       </div>
+      {practiceId && liveRound && (
+        <div ref={captionPanel} className="practice-live-caption" role="status" aria-live="polite" aria-atomic="true">
+          <strong>实时识别</strong>
+          <p>{caption || (state === 'recording' ? '正在聆听，请开始回答…' : '开始录音后，这里会实时显示你的回答')}</p>
+          {captionNotice && <small>{captionNotice}</small>}
+        </div>
+      )}
       <label className="agreement media-agreement">
         <input
           type="checkbox"

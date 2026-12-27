@@ -8,7 +8,7 @@ import ProductLogo from '../components/common/ProductLogo';
 import './SharedLanding.css';
 
 type Dimension = { name: string; score: number | null; feedback?: string; evidence?: string[] };
-type Snapshot = { token: string; scene: string; title: string; nickname?: string; score?: number; question?: string; generalized?: boolean; dimensions?: Dimension[]; invite_code?: string; disclaimer: string; mock?: boolean; question_id?: string; company_id?: string; position_code?: string; growth?: { interviews: number; answers: number; streak: number; first_score?: number; latest_score?: number } };
+type Snapshot = { token: string; scene: string; title: string; description?: string; nickname?: string; score?: number; question?: string; generalized?: boolean; dimensions?: Dimension[]; invite_code?: string; disclaimer: string; mock?: boolean; question_id?: string; company_id?: string; position_code?: string; growth?: { interviews: number; answers: number; streak: number; first_score?: number; latest_score?: number } };
 type Practice = { id: string; status: string; rounds: { round_no: number; question: string; answer: string | null }[]; report?: { overall_score: number | null; dimensions: Dimension[]; suggestions: string[]; reference_approach: string }; report_task?: { id: string } };
 function visitor() { let value = localStorage.getItem('interview-share-visitor'); if (!value) { value = randomUUID(); localStorage.setItem('interview-share-visitor', value); } return value; }
 
@@ -80,13 +80,13 @@ export default function SharedLanding() {
     finally { setBusy(false); }
   }
   return <main className="shared-landing"><header><ProductLogo className="shared-logo"/><strong>天天AI面试</strong></header>{snapshot ? <>
-    <h1>{snapshot.title}</h1>{snapshot.nickname && <p>{snapshot.nickname}</p>}
+    <h1>{snapshot.title}</h1>{snapshot.description && <p>{snapshot.description}</p>}{snapshot.nickname && <p>{snapshot.nickname}</p>}
     {snapshot.score != null && <p className="shared-score">{snapshot.score}<small> / 100</small></p>}
     {snapshot.mock && <p className="notice">模拟 AI 体验报告，不代表真实能力评分。</p>}
     {snapshot.question && <section className="shared-card"><h2>挑战题目</h2><p>{snapshot.question}</p>{snapshot.generalized && <small>已转换为通用场景，不包含分享者的个人经历和原始回答。</small>}</section>}
     {!!snapshot.dimensions?.length && <section className="shared-card">{snapshot.dimensions.map(d => <p key={d.name}>{d.name}：{d.score ?? '信息不足'}</p>)}</section>}
     {snapshot.growth && <section className="shared-card"><h2>成长足迹</h2><p>完成 {snapshot.growth.interviews} 场面试 · 回答 {snapshot.growth.answers} 道题 · 连续练习 {snapshot.growth.streak} 天</p>{snapshot.growth.first_score != null && <p>从 {snapshot.growth.first_score} 分到 {snapshot.growth.latest_score} 分</p>}</section>}
-    {!practice && <div className="shared-actions">{snapshot.question && <button className="btn primary" disabled={busy} onClick={start}>{busy ? '正在准备…' : '挑战这道题，获得 AI 点评'}</button>}<Link className="btn secondary" to={loginToken ? '/interviews/new' : auth}>体验完整模拟面试</Link><Link to="/billing">查看 VIP 权益</Link></div>}
+    {!practice && <div className="shared-actions">{snapshot.question && <button className="btn primary" disabled={busy} onClick={start}>{busy ? '正在准备…' : '我来答一遍，看看AI怎么追问'}</button>}<Link className="btn secondary" to={loginToken ? '/interviews/new' : auth}>{loginToken ? '围绕目标岗位，开始模拟面试' : '注册领3次，先和AI练一场'}</Link><Link to="/billing">查看 VIP 权益</Link></div>}
     {practice && <section className="shared-card"><h2>我的作答</h2>{practice.rounds.map(r => <article key={r.round_no}><h3>第 {r.round_no} 轮 · AI 面试官</h3><p>{r.question}</p>{r.answer && <blockquote>{r.answer}</blockquote>}</article>)}
       {practice.status === 'IN_PROGRESS' && <><textarea aria-label="本题回答" maxLength={100000} value={text} onChange={e => setText(e.target.value)} placeholder="写下你的回答，AI 将继续追问，最多三轮"/><div className="shared-actions"><button className="btn primary" disabled={busy || !text.trim()} onClick={() => answer()}>提交，继续追问</button><button className="btn danger" disabled={busy || !text.trim()} onClick={() => answer(true)}>提交并结束作答</button></div></>}
       {practice.status === 'FINISHING' && <p role="status">回答已保存，正在生成六维复盘…</p>}

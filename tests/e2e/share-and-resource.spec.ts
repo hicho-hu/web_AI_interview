@@ -23,7 +23,7 @@ test('公开分享免登可读且登录返回原题，不暴露私有报告',asy
   await expect(page.getByRole('heading',{name:'这道面试题，你会怎么回答？'})).toBeVisible();
   await expect(page.getByText('如何设计接口的版本管理策略？')).toBeVisible();
   await expect(page.getByText('我的作答',{exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'挑战这道题，获得 AI 点评'}).click();
+  await page.getByRole('button',{name:'我来答一遍，看看AI怎么追问'}).click();
   await expect(page).toHaveURL(/\/login\?invite=INVITEDEMO&returnTo=/);
 });
 
@@ -42,7 +42,7 @@ test('分享挑战作答三轮后展示六维点评',async({page})=>{
     }
     await route.fulfill({json:{code:'OK',message:'success',data,request_id:'challenge-test'}});
   });
-  await page.goto('/shared/'+token);await page.getByRole('button',{name:'挑战这道题，获得 AI 点评'}).click();
+  await page.goto('/shared/'+token);await page.getByRole('button',{name:'我来答一遍，看看AI怎么追问'}).click();
   for(let i=0;i<3;i++){await page.getByRole('textbox',{name:'本题回答'}).fill('分析边界，比较方案，验证效果。');await page.getByRole('button',{name:'提交，继续追问',exact:true}).click();}
   await expect(page.getByRole('heading',{name:'本题复盘 · 75'})).toBeVisible();
   for(const dimension of dimensions)await expect(page.getByRole('heading',{name:dimension.name+' · 75',exact:true})).toBeVisible();

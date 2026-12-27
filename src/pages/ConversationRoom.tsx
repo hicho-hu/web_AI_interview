@@ -637,6 +637,14 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       state.recoveryAt = Date.now() + 6000;
     }
   }
+  function completeAnswer() {
+    const current = capture.current;
+    if (!current?.active || sending.current || pausing || closing.current || pending.current) return;
+    if (!current.speaking) { setInteractionNotice('请先回答当前问题，再提交答案。'); return; }
+    turnManager.current?.dispose();
+    setInteractionNotice(''); setIdleActions(false);
+    current.flushSpeech();
+  }
   async function skipQuestion() {
     const current = capture.current,
       question = itemRef.current.current_question;
@@ -1175,6 +1183,12 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
           {active && interactionNotice && (
             <div className="info-banner" role="status">
               {interactionNotice}
+            </div>
+          )}
+          {active && ['speaking', 'thinking'].includes(phase) && (
+            <div className="conversation-boundary-actions">
+              <button className="btn primary" disabled={pausing || sending.current || !!pending.current}
+                onClick={completeAnswer}>回答完毕，提交答案</button>
             </div>
           )}
           {active && idleActions && ['listening', 'thinking'].includes(phase) && (

@@ -7,6 +7,15 @@ const settled = async () => {
 };
 
 describe('实时面试轮次控制', () => {
+  it('初次未结束判断会在更长静音后复检，并只自动提交一次', async () => {
+    let calls=0;const done=vi.fn();
+    const manager=new InterviewTurnManager(async body=>({revision:body.revision,available:true,complete:++calls>1,wait_ms:1200}),done);
+    manager.caption('接口通过索引优化后，响应时间降低到两百毫秒。');
+    manager.pause(1400);await settled();expect(done).not.toHaveBeenCalled();
+    manager.pause(3000);await settled();expect(calls).toBe(1);
+    manager.pause(8000);await settled();expect(done).toHaveBeenCalledOnce();manager.pause(20000);expect(done).toHaveBeenCalledOnce();
+  });
+
   it('声学静音仅触发语义候选，长时间思考也不会独自交卷', () => {
     const ended = vi.fn(),
       pause = vi.fn();

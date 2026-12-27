@@ -33,6 +33,7 @@ export interface User {
   phone_verified?: boolean;
   login_phone?: string | null;
   has_phone_password?: boolean;
+  wechat_binding?: {bound: boolean; display_name: string};
 }
 export interface Product {
   new_user_only?: boolean;

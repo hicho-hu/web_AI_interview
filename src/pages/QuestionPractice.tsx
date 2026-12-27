@@ -360,7 +360,7 @@ export default function QuestionPractice() {
                       onCancel={() => setVoiceOpen(false)}
                     >
                       <p className="practice-voice-description">
-                        停止后转成文字，可编辑后提交。
+                        录音时实时显示识别文字，停止后追加到回答，可编辑后提交。
                       </p>
                       {voiceTranscript ? (
                         <div className="practice-voice-overflow">
@@ -394,6 +394,8 @@ export default function QuestionPractice() {
                           key={current.round_no}
                           mode="VOICE"
                           practiceId={id}
+                          liveRound={current.round_no}
+                          onLiveTranscript={(value) => { setVoiceTranscript(value); appendVoice(value); }}
                           turnId={`${id}-${current.round_no}`}
                           disabled={busy === 'asr'}
                           onDirty={noDirty}

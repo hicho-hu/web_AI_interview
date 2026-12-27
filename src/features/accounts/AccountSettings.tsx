@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { App, Modal } from "antd";
-import { Camera, ChevronDown, Phone, UserRound } from "lucide-react";
+import { Camera, ChevronDown, MessageCircle, Phone, UserRound } from "lucide-react";
 import { api } from "../../services/api";
 import { useSession } from "../../stores/session";
 import { queryClient } from "../../app/query";
@@ -127,6 +127,16 @@ export default function AccountSettings() {
   return (
     <section className="panel account-settings">
       <PhoneSecurity />
+      <div className="account-setting-disclosure wechat-binding-status">
+        <div className="panel-heading">
+          <h3><MessageCircle size={18} /> 微信账号</h3>
+          <span className="tag">{user?.wechat_binding?.bound ? '已绑定微信账号' : '尚未绑定微信账号'}</span>
+        </div>
+        <p className="muted">{user?.wechat_binding?.bound
+          ? '已与小程序账号关联，微信和手机号登录共享面试记录及权益。'
+          : '请在小程序「个人资料与账号」中绑定微信，之后可使用微信快捷登录。'}</p>
+      </div>
+
       <div className="panel-heading account-settings-heading">
         <h2>
           <UserRound size={18} /> 账号资料

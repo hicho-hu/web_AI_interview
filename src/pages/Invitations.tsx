@@ -5,27 +5,27 @@ import { Copy, Gift, UsersRound } from 'lucide-react';
 import { api } from '../services/api';
 import { useSession } from '../stores/session';
 import { ErrorState, Loading, PageHeading } from '../components/common/ui';
-import { creditsText } from '../features/billing/credits';
 import { dateText } from '../utils/interview';
 import { SystemAvatar } from '../components/common/SystemAvatar';
 import { signedUrl } from '../features/media/urls';
 import type { ModeCredits, UsageRecord } from '../types/domain';
 
-const rewardText = (rewards: ModeCredits) =>
-  creditsText({
-    credits: Object.values(rewards).reduce((sum, value) => sum + value, 0),
-    interview_credits: rewards,
-  });
 const rewardModeNames: Record<string, string> = {
   TEXT: '文字面试',
   VOICE: '语音面试',
   VIDEO: '视频面试',
-  UNIVERSAL: '通用',
+  UNIVERSAL: '通用面试',
 };
+const rewardText = (rewards: ModeCredits) =>
+  Object.entries(rewards)
+    .filter(([, quantity]) => quantity > 0)
+    .map(([mode, quantity]) => `${rewardModeNames[mode] ?? '面试'} ${quantity} 次`)
+    .join(' + ') || '暂无额外奖励';
 export default function Invitations() {
   const { user, mode } = useSession();
   const { message } = App.useApp();
   const [copied, setCopied] = useState(false);
+  const [copyFallback, setCopyFallback] = useState(false);
   const query = useQuery({
     queryKey: ['invitation', user?.id],
     queryFn: api.invitation,
@@ -33,21 +33,40 @@ export default function Invitations() {
   });
   const data = query.data;
   const rewardRecords = data?.reward_records ?? [];
+  const invitationText = data
+    ? [
+        '注册送3次通用面试权益｜面试怕被追问？先和AI练一场',
+        '简历上的经历，面试时怎么讲清楚？围绕目标岗位和经历，练回答、接追问，答完再看复盘建议。',
+        '文字、语音、视频，选你习惯的方式开始。',
+        data.rules.enabled && Object.values(data.rules.inviter_rewards).some((value) => value > 0)
+          ? `每成功邀请 ${data.rules.threshold} 位新朋友，邀请人可获 ${rewardText(data.rules.inviter_rewards)}。`
+          : '',
+        data.rules.enabled && Object.values(data.rules.invitee_rewards).some((value) => value > 0)
+          ? `受邀好友完成手机号验证并注册，除3次注册通用权益外，额外享 ${rewardText(data.rules.invitee_rewards)}。`
+          : '',
+        `我的邀请码：${data.code}`,
+        '点这里领取注册权益，开始第一场练习：',
+        data.url,
+        '天天AI面试 · 邀请奖励按好友注册时的活动规则发放。',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : '';
   async function copy() {
+    if (!invitationText) return;
     try {
-      await navigator.clipboard.writeText(data!.url);
+      await navigator.clipboard.writeText(invitationText);
       setCopied(true);
-      void message.success('邀请链接已复制');
+      setCopyFallback(false);
+      void message.success('邀请文案已复制');
     } catch {
-      void message.info('请选中下方链接手动复制');
+      setCopyFallback(true);
+      void message.info('请选中下方文案手动复制');
     }
   }
   return (
     <div className="invitations-page">
-      <PageHeading
-
-        title="邀请好友"
-      />
+      <PageHeading title="邀请好友" />
       {mode === 'demo' ? (
         <div className="info-banner">
           演示模式不发放邀请奖励。连接真实后端后，可查看专属邀请码与奖励规则。
@@ -65,7 +84,8 @@ export default function Invitations() {
               </span>
               <p className="section-kicker">YOUR INVITATION CODE</p>
               <h2>{data.code}</h2>
-              <p>邀请奖励按好友有效注册记录发放。</p>
+              <p>面试怕被追问？邀请朋友先和AI练一场。</p>
+              <p>注册送3次通用面试权益，邀请奖励按当前活动规则发放。</p>
               <div className="invitation-link">
                 <input
                   aria-label="专属邀请链接"
@@ -75,9 +95,19 @@ export default function Invitations() {
                 />
                 <button className="btn primary" onClick={() => void copy()}>
                   <Copy size={16} />
-                  {copied ? '再次复制' : '复制邀请链接'}
+                  {copied ? '再次复制' : '复制邀请文案'}
                 </button>
               </div>
+              {copyFallback && (
+                <textarea
+                  aria-label="邀请分享文案"
+                  rows={7}
+                  readOnly
+                  value={invitationText}
+                  onFocus={(event) => event.target.select()}
+                  style={{ width: '100%', marginTop: 12 }}
+                />
+              )}
             </section>
             <div className="invitation-stats">
               <section className="panel">
@@ -108,13 +138,21 @@ export default function Invitations() {
               </h2>
               {data.rules.enabled ? (
                 <>
-                  <p>
-                    每成功邀请 <b>{data.rules.threshold}</b> 名好友，可获得{' '}
-                    <b>{rewardText(data.rules.inviter_rewards)}</b>。
-                  </p>
-                  <p>
-                    受邀好友完成账号验证并注册，额外获得 <b>{rewardText(data.rules.invitee_rewards)}</b>。
-                  </p>
+                  {Object.values(data.rules.inviter_rewards).some((value) => value > 0) ? (
+                    <p>
+                      每成功邀请 <b>{data.rules.threshold}</b> 名好友，可获得{' '}
+                      <b>{rewardText(data.rules.inviter_rewards)}</b>。
+                    </p>
+                  ) : (
+                    <p>当前活动未设置邀请人额外奖励。</p>
+                  )}
+                  {Object.values(data.rules.invitee_rewards).some((value) => value > 0) ? (
+                    <p>
+                      受邀好友完成账号验证并注册，额外获得 <b>{rewardText(data.rules.invitee_rewards)}</b>。
+                    </p>
+                  ) : (
+                    <p>好友注册送3次通用面试权益，当前未设置额外受邀奖励。</p>
+                  )}
                   <p className="muted">
                     当前规则已邀请 {data.current_rule_invites}{' '}
                     人。每达到一次门槛发放一次；新规则只影响之后注册的好友，历史奖励保留。
@@ -153,8 +191,15 @@ export default function Invitations() {
               {data.recent.length ? (
                 data.recent.map((row) => (
                   <div className="invitation-friend-row" key={row.id}>
-                    {row.avatar_url ? <img src={signedUrl(row.avatar_url)} alt="" /> : <SystemAvatar avatarKey={row.system_avatar_key} label={row.nickname || '受邀好友'} />}
-                    <span className="invitation-friend-info"><strong>{row.nickname || '新用户'}</strong><small>{row.uid ? `用户 ID：${row.uid}` : '已注册用户'}</small></span>
+                    {row.avatar_url ? (
+                      <img src={signedUrl(row.avatar_url)} alt="" />
+                    ) : (
+                      <SystemAvatar avatarKey={row.system_avatar_key} label={row.nickname || '受邀好友'} />
+                    )}
+                    <span className="invitation-friend-info">
+                      <strong>{row.nickname || '新用户'}</strong>
+                      <small>{row.uid ? `用户 ID：${row.uid}` : '已注册用户'}</small>
+                    </span>
                     <time>{dateText(row.registered_at)}</time>
                     <span className="tag green">已注册</span>
                   </div>

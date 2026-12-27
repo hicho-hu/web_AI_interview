@@ -24,12 +24,13 @@ function questionWav() {
 for (const mode of ['VOICE', 'VIDEO'] as const) {
   for (const ending of ['automatic', 'manual', 'backup-failure'] as const) {
     if (mode === 'VIDEO' && ending === 'backup-failure') continue;
-    for (const transport of ['legacy', 'stream', 'semantic', 'supplement', 'recovery'] as const) {
+    for (const transport of ['legacy', 'stream', 'semantic', 'supplement', 'recovery', 'manual-answer'] as const) {
       if (transport !== 'legacy' && ending === 'backup-failure') continue;
-      if (['semantic', 'supplement', 'recovery'].includes(transport) && ending !== 'automatic') continue;
+      if (['semantic', 'supplement', 'recovery', 'manual-answer'].includes(transport) && ending !== 'automatic') continue;
       test(`${mode} ${ending} ${transport} 连续面试：打断、补充、暂停、整场记录与回放`, async ({ page }) => {
         const recovery = transport === 'recovery';
-        const semantic = transport === 'semantic' || transport === 'supplement' || recovery;
+        const manualAnswer = transport === 'manual-answer';
+        const semantic = transport === 'semantic' || transport === 'supplement' || recovery || manualAnswer;
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.addInitScript(() => {
@@ -623,6 +624,7 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
               await page.waitForTimeout(2400);
               expect(answers).toHaveLength(0);
               expect(releaseAnswerUpload).toBeUndefined();
+              if (manualAnswer) await page.getByRole('button', { name: '回答完毕，提交答案', exact: true }).click();
               semanticReady = true;
               await page.evaluate(() =>
                 (window as unknown as { __completeSemantic: () => void }).__completeSemantic(),

@@ -131,8 +131,9 @@ export class LiveTranscription {
     private onUnavailable: () => void,
     private onBoundary: (text: string, verdict: BoundaryVerdict) => void = () => undefined,
     supplementToTurnId?: string,
+    options: { path?: string; protocol?: 1 | 2 } = {},
   ) {
-    const url = endpoint(`/interviews/${interviewId}/live-transcription`);
+    const url = endpoint(options.path || `/interviews/${interviewId}/live-transcription`);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     this.ws = new WebSocket(url);
     this.result = new Promise((resolve) => {
@@ -144,7 +145,7 @@ export class LiveTranscription {
         JSON.stringify({
           token: useSession.getState().token,
           turn_id: turnId,
-          protocol: 2,
+          protocol: options.protocol || 2,
           ...(supplementToTurnId ? { supplement_to_turn_id: supplementToTurnId } : {}),
         }),
       );

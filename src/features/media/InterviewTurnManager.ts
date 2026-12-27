@@ -46,6 +46,7 @@ export class InterviewTurnManager {
     this.captionQuiet = this.quiet;
     this.retryAt = this.failures = 0;
     this.revision++;
+    this.pending = null;
     this.waitingForText = false;
     this.checked = '';
     this.verdict = null;
@@ -53,6 +54,7 @@ export class InterviewTurnManager {
   resume() {
     if (this.done) return;
     this.revision++;
+    this.pending = null;
     this.quiet = 0;
     this.verdict = null;
     this.waitingForText = true;
@@ -76,6 +78,7 @@ export class InterviewTurnManager {
   invalidateTranscript() {
     if (this.done) return;
     this.revision++;
+    this.pending = null;
     this.waitingForText = true;
     this.verdict = null;
     this.checked = '';
@@ -99,6 +102,7 @@ export class InterviewTurnManager {
   hold() {
     this.holding = true;
     this.revision++;
+    this.pending = null;
     this.verdict = null;
     this.state('thinking');
   }
@@ -149,7 +153,15 @@ export class InterviewTurnManager {
           this.retry();
           return;
         }
-        this.failures = this.retryAt = 0;
+        this.failures = 0;
+        // A negative verdict is provisional. The candidate may have naturally
+        // stopped without using an explicit closing phrase; check again after
+        // more silence instead of permanently latching the first verdict.
+        if (value.complete !== true) {
+          this.retryAt = this.quiet + Math.min(10000, Math.max(2500, this.quiet));
+          return;
+        }
+        this.retryAt = 0;
         if (
           value.complete !== true ||
           !Number.isFinite(value.wait_ms) ||
@@ -189,6 +201,7 @@ export class InterviewTurnManager {
   dispose() {
     this.done = true;
     this.revision++;
+    this.pending = null;
     this.verdict = null;
   }
 }
