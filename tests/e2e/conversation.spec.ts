@@ -24,11 +24,12 @@ function questionWav() {
 for (const mode of ['VOICE', 'VIDEO'] as const) {
   for (const ending of ['automatic', 'manual', 'backup-failure'] as const) {
     if (mode === 'VIDEO' && ending === 'backup-failure') continue;
-    for (const transport of ['legacy', 'stream', 'semantic', 'supplement'] as const) {
+    for (const transport of ['legacy', 'stream', 'semantic', 'supplement', 'recovery'] as const) {
       if (transport !== 'legacy' && ending === 'backup-failure') continue;
-      if (['semantic', 'supplement'].includes(transport) && ending !== 'automatic') continue;
+      if (['semantic', 'supplement', 'recovery'].includes(transport) && ending !== 'automatic') continue;
       test(`${mode} ${ending} ${transport} 连续面试：打断、补充、暂停、整场记录与回放`, async ({ page }) => {
-        const semantic = transport === 'semantic' || transport === 'supplement';
+        const recovery = transport === 'recovery';
+        const semantic = transport === 'semantic' || transport === 'supplement' || recovery;
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.addInitScript(() => {
@@ -102,79 +103,91 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
           };
         });
         if (transport !== 'legacy')
-          await page.addInitScript((semantic: boolean) => {
-            (window as unknown as { __semantic: boolean }).__semantic = semantic;
-            const captionSockets: { onmessage: ((event: { data: string }) => void) | null }[] = [];
-            (window as unknown as { __completeSemantic: () => void }).__completeSemantic = () => {
-              for (const socket of captionSockets)
-                socket.onmessage?.({
-                  data: JSON.stringify({
-                    type: 'caption',
-                    text: '我负责组件开发，并通过性能测试验证了优化结果。',
-                    final: true,
-                  }),
+          await page.addInitScript(
+            (options: { semantic: boolean; recovery: boolean }) => {
+              const { semantic, recovery } = options;
+              (window as unknown as { __semantic: boolean }).__semantic = semantic;
+              const captionSockets: {
+                onmessage: ((event: { data: string }) => void) | null;
+              }[] = [];
+              (window as unknown as { __completeSemantic: () => void }).__completeSemantic = () => {
+                for (const socket of captionSockets)
+                  socket.onmessage?.({
+                    data: JSON.stringify({
+                      type: 'caption',
+                      text: '我负责组件开发，并通过性能测试验证了优化结果。',
+                      final: true,
+                    }),
+                  });
+              };
+              const nativeFetch = window.fetch.bind(window);
+              window.fetch = async (...args) => {
+                const response = await nativeFetch(...args);
+                if (!String(args[0]).includes('/submit-stream')) return response;
+                const { data } = await response.json();
+                const encoder = new TextEncoder();
+                const stream = new ReadableStream({
+                  async start(controller) {
+                    for (const entry of data.events) {
+                      await new Promise((resolve) => setTimeout(resolve, entry.delay));
+                      controller.enqueue(encoder.encode(`data: ${JSON.stringify(entry.event)}\n\n`));
+                    }
+                    controller.close();
+                  },
                 });
-            };
-            const nativeFetch = window.fetch.bind(window);
-            window.fetch = async (...args) => {
-              const response = await nativeFetch(...args);
-              if (!String(args[0]).includes('/submit-stream')) return response;
-              const { data } = await response.json();
-              const encoder = new TextEncoder();
-              const stream = new ReadableStream({
-                async start(controller) {
-                  for (const entry of data.events) {
-                    await new Promise((resolve) => setTimeout(resolve, entry.delay));
-                    controller.enqueue(encoder.encode(`data: ${JSON.stringify(entry.event)}\n\n`));
+                return new Response(stream, {
+                  headers: { 'Content-Type': 'text/event-stream' },
+                });
+              };
+              class FakeSocket {
+                static OPEN = 1;
+                readyState = 0;
+                bufferedAmount = 0;
+                onopen: (() => void) | null = null;
+                onmessage: ((event: { data: string }) => void) | null = null;
+                onerror: (() => void) | null = null;
+                onclose: (() => void) | null = null;
+                captioned = false;
+                constructor() {
+                  captionSockets.push(this);
+                  setTimeout(() => {
+                    this.readyState = 1;
+                    this.onopen?.();
+                  }, 10);
+                }
+                send(data: string | Uint8Array) {
+                  const emit = (event: object) => this.onmessage?.({ data: JSON.stringify(event) });
+                  if (typeof data === 'string') {
+                    const event = JSON.parse(data);
+                    if (event.token) setTimeout(() => emit({ type: 'ready' }), 10);
+                    if (event.type === 'finish')
+                      setTimeout(
+                        () =>
+                          emit({
+                            type: 'complete',
+                            transcript_id: '00000000-0000-0000-0000-000000000001',
+                            text: '我负责组件开发与项目验证。',
+                          }),
+                        10,
+                      );
+                  } else if (!this.captioned && !recovery) {
+                    this.captioned = true;
+                    emit({
+                      type: 'caption',
+                      text: '我负责组件开发',
+                      final: semantic,
+                    });
                   }
-                  controller.close();
-                },
-              });
-              return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } });
-            };
-            class FakeSocket {
-              static OPEN = 1;
-              readyState = 0;
-              bufferedAmount = 0;
-              onopen: (() => void) | null = null;
-              onmessage: ((event: { data: string }) => void) | null = null;
-              onerror: (() => void) | null = null;
-              onclose: (() => void) | null = null;
-              captioned = false;
-              constructor() {
-                captionSockets.push(this);
-                setTimeout(() => {
-                  this.readyState = 1;
-                  this.onopen?.();
-                }, 10);
-              }
-              send(data: string | Uint8Array) {
-                const emit = (event: object) => this.onmessage?.({ data: JSON.stringify(event) });
-                if (typeof data === 'string') {
-                  const event = JSON.parse(data);
-                  if (event.token) setTimeout(() => emit({ type: 'ready' }), 10);
-                  if (event.type === 'finish')
-                    setTimeout(
-                      () =>
-                        emit({
-                          type: 'complete',
-                          transcript_id: '00000000-0000-0000-0000-000000000001',
-                          text: '我负责组件开发与项目验证。',
-                        }),
-                      10,
-                    );
-                } else if (!this.captioned) {
-                  this.captioned = true;
-                  emit({ type: 'caption', text: '我负责组件开发', final: semantic });
+                }
+                close() {
+                  this.readyState = 3;
+                  this.onclose?.();
                 }
               }
-              close() {
-                this.readyState = 3;
-                this.onclose?.();
-              }
-            }
-            window.WebSocket = FakeSocket as unknown as typeof WebSocket;
-          }, semantic);
+              window.WebSocket = FakeSocket as unknown as typeof WebSocket;
+            },
+            { semantic, recovery },
+          );
         const user: User = {
           uid: '10000000',
           id: '10000000',
@@ -270,7 +283,10 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
               url.hostname !== 'ai-interview-storage.oss-cn-hangzhou.aliyuncs.com',
             (route) => {
               audioRequests.push(route.request().url());
-              return route.fulfill({ contentType: 'audio/wav', body: questionWav() });
+              return route.fulfill({
+                contentType: 'audio/wav',
+                body: questionWav(),
+              });
             },
           );
         }
@@ -280,14 +296,25 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
           let data: unknown = {};
           if (path.endsWith('/auth/dev-login')) data = { access_token: 'fixture', expires_in: 3600, user };
           else if (path.endsWith('/auth/methods'))
-            data = { purposes: { LOGIN: false, REGISTER: false, RESET_PASSWORD: false } };
+            data = {
+              purposes: {
+                LOGIN: false,
+                REGISTER: false,
+                RESET_PASSWORD: false,
+              },
+            };
           else if (path.endsWith('/users/me/consents'))
             data = request.method() === 'GET' ? { policy_version: '1.0', items: [] } : {};
           else if (path.endsWith('/answer-boundary'))
             data = {
               revision: request.postDataJSON().revision,
               available: true,
-              complete: semanticReady,
+              complete: recovery || semanticReady,
+              ...(request.postDataJSON().asset_id
+                ? {
+                    transcript: '我负责组件开发，并通过性能测试验证了优化结果。',
+                  }
+                : {}),
               wait_ms: 800,
             };
           else if (path.endsWith('/users/me')) data = user;
@@ -320,7 +347,10 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
             const id = path.split('/').at(-1)!,
               asset = assets.get(id)!;
             if (request.method() === 'GET') {
-              await route.fulfill({ contentType: asset.input.content_type, body: asset.blob! });
+              await route.fulfill({
+                contentType: asset.input.content_type,
+                body: asset.blob!,
+              });
               return;
             }
             if (!expired && asset.input.media_type === 'SESSION_AUDIO') {
@@ -328,7 +358,11 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
               await route.fulfill({ status: 403, body: 'expired signature' });
               return;
             }
-            if (!delayedAnswer && asset.input.media_type === 'AUDIO') {
+            if (
+              !delayedAnswer &&
+              asset.input.media_type === 'AUDIO' &&
+              !asset.input.filename.startsWith('recovery-')
+            ) {
               delayedAnswer = true;
               await new Promise<void>((resolve) => {
                 releaseAnswerUpload = resolve;
@@ -394,11 +428,18 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
                 item.status = 'COMPLETED';
                 item.ended_at = new Date().toISOString();
               }
-              item.current_question = { ...item.current_question!, status: 'COMPLETED' };
+              item.current_question = {
+                ...item.current_question!,
+                status: 'COMPLETED',
+              };
             }
             data = { task_id: 'processed', processing_status: 'SUBMITTED' };
             if (path.endsWith('/submit-stream')) {
-              const caption = { type: 'transcript', turn_id: turnId, text: '合成麦克风信号对应的测试转写。' };
+              const caption = {
+                type: 'transcript',
+                turn_id: turnId,
+                text: '合成麦克风信号对应的测试转写。',
+              };
               const next = item.current_question!;
               const pcm = Buffer.alloc(24000);
               for (let j = 0; j < pcm.length / 2; j++)
@@ -483,11 +524,19 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
               })),
               created_at: user.created_at,
             };
-            data = { status: item.status, report: item.status === 'COMPLETED' ? report : null };
+            data = {
+              status: item.status,
+              report: item.status === 'COMPLETED' ? report : null,
+            };
           } else if (path.endsWith('/interviews/continuous-fixture')) data = item;
           else if (path.endsWith('/interviews')) data = { items: [], total: 0, page: 1, page_size: 100 };
           await route.fulfill({
-            json: { code: 'OK', message: 'success', data, request_id: 'continuous-fixture' },
+            json: {
+              code: 'OK',
+              message: 'success',
+              data,
+              request_id: 'continuous-fixture',
+            },
           });
         });
         await page.goto('/login');
@@ -518,17 +567,23 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
           expect(audioRequests[0]).toBe(new URL(audioPath + audioQuery, page.url()).href);
           await expect(page.getByRole('log', { name: '实时字幕' })).toContainText(turn.question);
         }
+        await expect(page.getByRole('button', { name: /回答完毕/ })).toHaveCount(0);
         if (mode === 'VIDEO') {
           expect(
             await page.evaluate(() =>
               (
-                window as unknown as { __recordingCanvases: HTMLCanvasElement[] }
+                window as unknown as {
+                  __recordingCanvases: HTMLCanvasElement[];
+                }
               ).__recordingCanvases.includes(
                 document.querySelector('.interview-scene canvas') as HTMLCanvasElement,
               ),
             ),
           ).toBe(true);
-          await page.screenshot({ path: 'test-results/video-split-room.png', fullPage: true });
+          await page.screenshot({
+            path: 'test-results/video-split-room.png',
+            fullPage: true,
+          });
         }
         await page.getByRole('button', { name: '暂停对话', exact: true }).click();
         await expect(page.getByRole('heading', { name: '对话已暂停 · 整场录制持续进行' })).toBeVisible();
@@ -546,18 +601,25 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
             await expect.poll(() => answers.length).toBe(2);
             continue;
           }
-          await expect(page.getByRole('heading', { name: '面试官正在提问 · 开口即可打断' })).toBeVisible();
+          await expect(
+            page.getByRole('heading', {
+              name: '面试官正在提问 · 开口即可打断',
+            }),
+          ).toBeVisible();
           await page.evaluate(async () => {
-            const g = window as unknown as { __micGain: GainNode; __micContext: AudioContext };
+            const g = window as unknown as {
+              __micGain: GainNode;
+              __micContext: AudioContext;
+            };
             await g.__micContext.resume();
             g.__micGain.gain.value = 0.12;
             await new Promise((r) => setTimeout(r, 1000));
             g.__micGain.gain.value = 0;
           });
-          if (transport !== 'legacy')
+          if (transport !== 'legacy' && !recovery)
             await expect(page.getByRole('log', { name: '实时字幕' })).toContainText('我负责组件开发');
           if (i === 0) {
-            if (semantic) {
+            if (semantic && !recovery) {
               await page.waitForTimeout(2400);
               expect(answers).toHaveLength(0);
               expect(releaseAnswerUpload).toBeUndefined();
@@ -584,7 +646,9 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
           await expect.poll(() => answers.length).toBe(i + 1);
           if (i === 0) {
             if (transport === 'supplement') {
-              await page.evaluate(() => { (window as unknown as { __micGain: GainNode }).__micGain.gain.value = 0.12; });
+              await page.evaluate(() => {
+                (window as unknown as { __micGain: GainNode }).__micGain.gain.value = 0.12;
+              });
               await expect(page.getByRole('heading', { name: '正在聆听你的回答' })).toBeVisible();
             }
             await expect(
@@ -612,7 +676,10 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
         await expect(page.getByRole('link', { name: '下载字幕', exact: true })).toBeVisible();
         const full = [...assets.values()].filter((a) => a.ready && a.input.media_type.startsWith('SESSION_'));
         const firstAnswerParts = [...assets.values()].filter(
-          (a) => a.input.media_type === 'AUDIO' && a.input.turn_id === 'turn-1',
+          (a) =>
+            a.input.media_type === 'AUDIO' &&
+            a.input.turn_id === 'turn-1' &&
+            !a.input.filename.startsWith('recovery-'),
         );
         expect(firstAnswerParts).toHaveLength(2);
         expect(firstAnswerParts[1].input.duration_ms!).toBeGreaterThan(
@@ -623,8 +690,16 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
           mode === 'VIDEO' ? 1 : 0,
         );
         const counts = await page.evaluate(() => {
-          const g = window as unknown as { __starts: string[]; __stops: string[]; __interruptions: number };
-          return { starts: g.__starts.length, stops: g.__stops.length, interruptions: g.__interruptions };
+          const g = window as unknown as {
+            __starts: string[];
+            __stops: string[];
+            __interruptions: number;
+          };
+          return {
+            starts: g.__starts.length,
+            stops: g.__stops.length,
+            interruptions: g.__interruptions,
+          };
         });
         expect(counts.starts).toBe(mode === 'VIDEO' ? 2 : 1);
         expect(counts.stops).toBe(counts.starts);

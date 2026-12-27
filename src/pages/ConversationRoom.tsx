@@ -79,6 +79,8 @@ interface LiveAnswer {
   supplementTo?: string;
   queuedPcm: Uint8Array[];
   manager?: InterviewTurnManager;
+  recovering?: boolean;
+  recoveryAt?: number;
 }
 const labels: Record<Phase, string> = {
   idle: '准备开启连续面试',
@@ -121,7 +123,11 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
   const slowReported = useRef(false);
   const idleSince = useRef(Date.now());
   const lastVoiceAt = useRef(0);
-  const switchSample = useRef<{ turnId: string; endedAt: number; responseId?: string } | null>(null);
+  const switchSample = useRef<{
+    turnId: string;
+    endedAt: number;
+    responseId?: string;
+  } | null>(null);
   const turnManager = useRef<InterviewTurnManager | null>(null);
   const streamingRef = useRef(false);
   const streamAbort = useRef<AbortController | null>(null);
@@ -208,7 +214,9 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     const quiet = now - idleSince.current;
     if (quiet >= 15000)
       setInteractionNotice(
-        quiet >= 30000 ? '你可以继续思考，或确认本轮回答完毕。' : '我在聆听，你可以慢慢思考后继续回答。',
+        quiet >= 30000
+          ? '你可以继续思考和补充，不熟悉的话也可以跳过本题。'
+          : '我在聆听，你可以慢慢思考后继续回答。',
       );
     setIdleActions(quiet >= 30000);
   }, [now, active, phase]);
@@ -306,7 +314,10 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       // Keep the microphone open while preparing the next question. New speech
       // becomes an explicit supplement to the previous answer, not an answer to an unheard question.
       unheardPreviousTurn.current = answer.turnId;
-      switchSample.current = { turnId: answer.turnId, endedAt: lastVoiceAt.current || Date.now() };
+      switchSample.current = {
+        turnId: answer.turnId,
+        endedAt: lastVoiceAt.current || Date.now(),
+      };
       if (!closing.current) setPhase('processing');
       const scope = `conversation-answer:${answer.id}`;
       const transcript = answer.liveTranscript
@@ -371,7 +382,11 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
               spoken.current = next.id;
               receivedAudio = false;
               if (pending.current === answer) pending.current = null;
-              const updated = { ...itemRef.current, current_question: next, current_turn_no: next.turn_no };
+              const updated = {
+                ...itemRef.current,
+                current_question: next,
+                current_turn_no: next.turn_no,
+              };
               itemRef.current = updated;
               queryClient.setQueryData(['interview', id], updated);
               current.listening = true;
@@ -469,7 +484,11 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       sending.current &&
       itemRef.current.current_question?.id === sendingTurn.current
     ) {
-      earlySupplement.current = { value, transcript, supplementTo: supplementTo || sendingTurn.current };
+      earlySupplement.current = {
+        value,
+        transcript,
+        supplementTo: supplementTo || sendingTurn.current,
+      };
       return;
     }
     if (pending.current) {
@@ -548,7 +567,11 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         capture.current?.caption({ ...state.cue, text, final });
       },
       () => {
-        if (live.current === state) setCaptionFallback(true);
+        if (live.current === state) {
+          state.manager?.invalidateTranscript();
+          setCaptionFallback(true);
+          setInteractionNotice('语音识别正在自动恢复，请正常回答，无需提交。');
+        }
       },
       (text, verdict) => {
         if (live.current === state) state.manager?.prediction(text, verdict);
@@ -557,6 +580,62 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     );
     for (const bytes of state.queuedPcm) state.channel.push(bytes);
     state.queuedPcm = [];
+  }
+  async function recoverTranscript(state: LiveAnswer, quietMs: number) {
+    const manager = state.manager;
+    if (
+      !manager?.needsTranscript ||
+      state.recovering ||
+      quietMs < 2500 ||
+      Date.now() < (state.recoveryAt || 0) ||
+      live.current !== state ||
+      closing.current
+    )
+      return;
+    const audio = capture.current?.snapshotSpeech();
+    if (!audio) return;
+    const revision = manager.checkpoint();
+    state.recovering = true;
+    try {
+      const blob = wavBlob(audio.samples, audio.sampleRate);
+      const ticket = await uploadFile(
+        blob,
+        {
+          filename: `recovery-${randomUUID()}.wav`,
+          content_type: 'audio/wav',
+          size: blob.size,
+          media_type: 'AUDIO',
+          interview_id: id,
+          turn_id: state.turnId,
+          duration_ms: Math.round(audio.durationMs),
+        },
+        () => undefined,
+      );
+      if (live.current !== state || closing.current || manager.checkpoint() !== revision) return;
+      const result = await api.answerBoundary(id, state.turnId, {
+        transcript: '',
+        asset_id: ticket.asset_id,
+        silence_ms: Math.min(180000, Math.round(quietMs)),
+        revision,
+        ...(state.supplementTo ? { supplement_to_turn_id: state.supplementTo } : {}),
+      });
+      if (live.current !== state || closing.current) return;
+      if (manager.recover(revision, result)) {
+        capture.current?.caption({
+          ...state.cue,
+          text: result.transcript!,
+          final: true,
+        });
+        setCaptionFallback(false);
+        setInteractionNotice('');
+      }
+    } catch {
+      if (live.current === state && !closing.current)
+        setInteractionNotice('识别服务正在恢复，回答会保留，请继续自然作答。');
+    } finally {
+      state.recovering = false;
+      state.recoveryAt = Date.now() + 6000;
+    }
   }
   async function skipQuestion() {
     const current = capture.current,
@@ -713,7 +792,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
             (status) => {
               if (closing.current || live.current !== state) return;
               if (status === 'unavailable')
-                setInteractionNotice('自动判断暂不可用，录音继续保留，说完后可以点击“回答完毕”。');
+                setInteractionNotice('正在自动重试回答判断，请继续自然作答，录音会保留。');
               else setPhase(status);
             },
           );
@@ -724,7 +803,11 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       },
       onSpeechPause: itemRef.current.conversation_features?.semantic_turn_completion
         ? (quietMs) => {
-            if (!live.current?.awaitingNext) turnManager.current?.pause(quietMs);
+            if (!live.current?.awaitingNext) {
+              turnManager.current?.pause(quietMs);
+              const state = live.current;
+              if (state) void recoverTranscript(state, quietMs);
+            }
             if (quietMs >= 400 && quietMs < 550) live.current?.channel?.requestBoundary();
           }
         : undefined,
@@ -740,8 +823,9 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         idleSince.current = Date.now();
       },
       onAnswerLimit: () => {
-        setPhase('thinking');
-        setInteractionNotice('本轮录音已达到时长上限并保留，请确认后点击“回答完毕”。');
+        // The recording cap is an exceptional pause, never a false semantic end.
+        void pause().catch(setError);
+        setInteractionNotice('单轮录音达到时长限制，已暂停并保留录音。');
       },
       onMicrophoneFrame: (frame, sampleRate) => {
         const state = live.current;
@@ -925,7 +1009,9 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       try {
         await uploadSession(result, setProgress);
         uploaded = true;
-        await queryClient.invalidateQueries({ queryKey: ['session-media', id] });
+        await queryClient.invalidateQueries({
+          queryKey: ['session-media', id],
+        });
       } catch (e) {
         setError(
           new Error(
@@ -1091,13 +1177,6 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
               {interactionNotice}
             </div>
           )}
-          {active && ['speaking', 'thinking'].includes(phase) && (
-            <div className="conversation-boundary-actions">
-              <button className="btn secondary" onClick={() => capture.current?.flushSpeech()}>
-                回答完毕，继续面试
-              </button>
-            </div>
-          )}
           {active && idleActions && ['listening', 'thinking'].includes(phase) && (
             <div className="conversation-boundary-actions">
               <button className="btn secondary" onClick={() => void skipQuestion()}>
@@ -1144,7 +1223,8 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
                 <label className="agreement">
                   <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
                   <span>
-                    我同意全程录制麦克风{mode === 'VIDEO' ? '和完整分屏摄像头画面' : ''}
+                    我同意全程录制麦克风
+                    {mode === 'VIDEO' ? '和完整分屏摄像头画面' : ''}
                     ，用于本次面试训练和回放。
                   </span>
                 </label>

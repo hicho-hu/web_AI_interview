@@ -37,7 +37,11 @@ export class ConversationCapture {
   private meterSamples = new Float32Array(256);
   private renderVideos: HTMLVideoElement[] = [];
   private frameTimer: ReturnType<typeof setInterval> | null = null;
-  private recorders: { kind: 'audio' | 'video'; recorder: MediaRecorder; chunks: Blob[] }[] = [];
+  private recorders: {
+    kind: 'audio' | 'video';
+    recorder: MediaRecorder;
+    chunks: Blob[];
+  }[] = [];
   private worklet: AudioWorkletNode | null = null;
   private source: AudioBufferSourceNode | null = null;
   private questionDone: (() => void) | null = null;
@@ -92,6 +96,9 @@ export class ConversationCapture {
       if (!value) this.vad.reset();
     }
   }
+  snapshotSpeech() {
+    return this.vad?.snapshot() || null;
+  }
   flushSpeech() {
     this.vad?.flush();
   }
@@ -117,7 +124,10 @@ export class ConversationCapture {
     }
     if (this.active && Date.now() - this.captionBackupAt >= 1000) {
       this.captionBackupAt = Date.now();
-      const snapshot = { ...this.session, captions: cues.map((value) => ({ ...value })) };
+      const snapshot = {
+        ...this.session,
+        captions: cues.map((value) => ({ ...value })),
+      };
       this.pendingWrite = this.pendingWrite
         .then(() => recordingStore.save(snapshot))
         .catch(() => {
@@ -197,10 +207,17 @@ export class ConversationCapture {
       void resumeRequest.catch(() => undefined);
       if (this.closed) throw new Error('录制准备已取消');
       this.mic = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
         video:
           this.session.mode === 'VIDEO'
-            ? { width: { ideal: 640, max: 1280 }, height: { ideal: 360, max: 720 } }
+            ? {
+                width: { ideal: 640, max: 1280 },
+                height: { ideal: 360, max: 720 },
+              }
             : false,
       });
       await resumeRequest;
@@ -341,7 +358,9 @@ export class ConversationCapture {
     this.interrupt();
     const generation = this.questionGeneration;
     this.questionRequest = new AbortController();
-    const response = await fetch(signedUrl(url), { signal: this.questionRequest.signal });
+    const response = await fetch(signedUrl(url), {
+      signal: this.questionRequest.signal,
+    });
     if (!response.ok) throw new Error('面试官语音加载失败，请重试');
     const bytes = await response.arrayBuffer();
     if (!this.context || this.closed || generation !== this.questionGeneration) return;
@@ -437,11 +456,21 @@ export class ConversationCapture {
     this.dispose();
     // Preserve the playable original if optional duration metadata repair fails.
     if (audio.type.includes('webm'))
-      audio = await fixWebmDuration(audio, this.session.durationMs, { logger: false }).catch(() => audio);
+      audio = await fixWebmDuration(audio, this.session.durationMs, {
+        logger: false,
+      }).catch(() => audio);
     if (video?.type.includes('webm'))
-      video = await fixWebmDuration(video, this.session.durationMs, { logger: false }).catch(() => video!);
+      video = await fixWebmDuration(video, this.session.durationMs, {
+        logger: false,
+      }).catch(() => video!);
     const captions = this.session.captions?.length ? captionsVtt(this.session.captions) : undefined;
-    return { session: this.session, audio, video, captions, persisted: !this.storageFailed };
+    return {
+      session: this.session,
+      audio,
+      video,
+      captions,
+      persisted: !this.storageFailed,
+    };
   }
   dispose() {
     this.closed = true;

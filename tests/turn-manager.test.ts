@@ -18,17 +18,23 @@ describe('实时面试轮次控制', () => {
     expect(ended).not.toHaveBeenCalled();
     expect(vad.active).toBe(true);
   });
-  it('完整语义与稳定ASR结果同时满足后才提交一次', async () => {
+  it('语义完整且转写稳定后自动提交一次，无需等待最终句标记', async () => {
     const done = vi.fn();
     const manager = new InterviewTurnManager(
-      async (body) => ({ revision: body.revision, available: true, complete: true, wait_ms: 1200 }),
+      async (body) => ({
+        revision: body.revision,
+        available: true,
+        complete: true,
+        wait_ms: 1200,
+      }),
       done,
     );
     manager.caption('我通过增加索引降低了查询耗时。', false);
-    manager.pause(5000);
+    manager.pause(500);
     await settled();
     expect(done).not.toHaveBeenCalled();
-    manager.caption('我通过增加索引降低了查询耗时。', true);
+    // A stable partial result is enough; no provider-final marker is required.
+    manager.caption('我通过增加索引降低了查询耗时。', false);
     manager.pause(1200);
     await settled();
     expect(done).toHaveBeenCalledOnce();
@@ -68,7 +74,12 @@ describe('实时面试轮次控制', () => {
     manager.resume();
     resolve({ revision: 1, available: true, complete: true, wait_ms: 800 });
     await settled();
-    manager.prediction('我负责了一个项目。', { revision: 1, available: true, complete: true, wait_ms: 800 });
+    manager.prediction('我负责了一个项目。', {
+      revision: 1,
+      available: true,
+      complete: true,
+      wait_ms: 800,
+    });
     manager.pause(8000);
     expect(done).not.toHaveBeenCalled();
   });
@@ -76,7 +87,12 @@ describe('实时面试轮次控制', () => {
     const done = vi.fn(),
       manager = new InterviewTurnManager(async () => null, done);
     manager.caption('以上就是优化方案。');
-    manager.prediction('以上就是优化方案。', { revision: 1, available: true, complete: true, wait_ms: 800 });
+    manager.prediction('以上就是优化方案。', {
+      revision: 1,
+      available: true,
+      complete: true,
+      wait_ms: 800,
+    });
     expect(done).not.toHaveBeenCalled();
     manager.pause(700);
     expect(done).not.toHaveBeenCalled();
@@ -86,7 +102,12 @@ describe('实时面试轮次控制', () => {
   it('继续思考使既有完成预测失效，直到新的回答内容出现', async () => {
     const done = vi.fn(),
       manager = new InterviewTurnManager(
-        async (body) => ({ revision: body.revision, available: true, complete: true, wait_ms: 400 }),
+        async (body) => ({
+          revision: body.revision,
+          available: true,
+          complete: true,
+          wait_ms: 400,
+        }),
         done,
       );
     manager.caption('我想介绍我的项目背景。');
@@ -118,5 +139,93 @@ describe('实时面试轮次控制', () => {
     manager.dispose();
     manager.pause(30000);
     expect(done).not.toHaveBeenCalled();
+  });
+});
+
+describe('自动作答恢复', () => {
+  it('判断超时后自动退避重试，无需用户提交', async () => {
+    let count = 0;
+    const done = vi.fn();
+    const manager = new InterviewTurnManager(async (body) => {
+      if (++count === 1) throw new Error('synthetic timeout');
+      return {
+        revision: body.revision,
+        available: true,
+        complete: true,
+        wait_ms: 1200,
+      };
+    }, done);
+    manager.caption('优化后响应时间从两秒降低到两百毫秒。');
+    manager.pause(1200);
+    await settled();
+    expect(done).not.toHaveBeenCalled();
+    manager.pause(2000);
+    await settled();
+    expect(count).toBe(1);
+    manager.pause(3000);
+    await settled();
+    expect(done).toHaveBeenCalledOnce();
+  });
+  it('在首个重新发声的音频帧就取消迟到判断', async () => {
+    let resolve!: (v: BoundaryVerdict) => void;
+    let revision = 0;
+    const done = vi.fn(),
+      manager = new InterviewTurnManager((body) => {
+        revision = body.revision;
+        return new Promise((finish) => {
+          resolve = finish;
+        });
+      }, done);
+    manager.caption('我采用了缓存方案。');
+    manager.pause(1500);
+    await settled();
+    manager.activity(); // No need to wait 160 ms for the next onResume event.
+    resolve({ revision, available: true, complete: true, wait_ms: 800 });
+    await settled();
+    manager.pause(5000);
+    expect(done).not.toHaveBeenCalled();
+  });
+  it('补识别可以恢复相同字幕，但不能接管已继续讲话的回答', () => {
+    const done = vi.fn(),
+      manager = new InterviewTurnManager(async () => null, done);
+    manager.caption('我用索引降低了查询耗时。');
+    manager.invalidateTranscript();
+    manager.pause(3000);
+    const revision = manager.checkpoint();
+    manager.activity();
+    expect(
+      manager.recover(revision, {
+        revision,
+        transcript: '我用索引降低了查询耗时。',
+        available: true,
+        complete: true,
+        wait_ms: 800,
+      }),
+    ).toBe(false);
+    manager.pause(3000);
+    const current = manager.checkpoint();
+    expect(
+      manager.recover(current, {
+        revision: current,
+        transcript: '我用索引降低了查询耗时。',
+        available: true,
+        complete: true,
+        wait_ms: 800,
+      }),
+    ).toBe(true);
+    expect(done).toHaveBeenCalledOnce();
+  });
+  it('快照不会停止录音，后续补充仍进入同一个回答', () => {
+    const done = vi.fn(),
+      vad = new VoiceActivity(16000, () => {}, done, { onPause: () => {} });
+    vad.enabled = true;
+    for (let n = 0; n < 8; n++) vad.push(new Float32Array(1600).fill(0.1));
+    const snapshot = vad.snapshot()!;
+    for (let n = 0; n < 5; n++) vad.push(new Float32Array(1600).fill(0.1));
+    expect(vad.active).toBe(true);
+    expect(done).not.toHaveBeenCalled();
+    expect(vad.snapshot()!.samples.length).toBeGreaterThan(snapshot.samples.length);
+    vad.flush();
+    expect(done).toHaveBeenCalledOnce();
   });
 });

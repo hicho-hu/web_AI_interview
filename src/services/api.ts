@@ -93,7 +93,7 @@ export const api = {
     request<Interview>('GET', `/interviews/${id}`, undefined, undefined, { timeout: 4500 }),
   answerBoundary: (id: string, turnId: string, body: BoundaryRequest) =>
     request<BoundaryVerdict>('POST', `/interviews/${id}/turns/${turnId}/answer-boundary`, body, undefined, {
-      timeout: 4500,
+      timeout: body.asset_id ? 20000 : 4500,
     }),
   realtimeMetrics: (id: string, samples: object[]) =>
     request('POST', `/interviews/${id}/realtime-metrics`, { samples }),

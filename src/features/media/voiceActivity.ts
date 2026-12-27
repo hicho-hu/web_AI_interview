@@ -92,6 +92,20 @@ export class VoiceActivity {
       else this.flush();
     }
   }
+  snapshot(): Utterance | null {
+    if (!this.speaking || this.voicedMs < 240) return null;
+    const samples = new Float32Array(this.frames.reduce((n, frame) => n + frame.length, 0));
+    let at = 0;
+    for (const frame of this.frames) {
+      samples.set(frame, at);
+      at += frame.length;
+    }
+    return {
+      samples,
+      sampleRate: this.sampleRate,
+      durationMs: (samples.length * 1000) / this.sampleRate,
+    };
+  }
   flush() {
     if (!this.speaking || this.voicedMs < 240) {
       if (this.speaking) this.options.onDiscard?.();
@@ -134,7 +148,11 @@ export function joinUtterances(parts: Utterance[]): Utterance {
     samples.set(part.samples, offset);
     offset += part.samples.length;
   }
-  return { samples, sampleRate, durationMs: (samples.length / sampleRate) * 1000 };
+  return {
+    samples,
+    sampleRate,
+    durationMs: (samples.length / sampleRate) * 1000,
+  };
 }
 
 export function wavBlob(input: Float32Array, inputRate: number) {

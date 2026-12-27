@@ -376,7 +376,6 @@ export default function NewInterview() {
                   onChange={(value) => changeConfig('language', value as Config['language'])}
                 >
                   <option value="zh-CN">中文 · 普通话</option>
-                  <option value="en-US">English · 英语</option>
                 </AppSelect>
               </label>
               <label className="field">
