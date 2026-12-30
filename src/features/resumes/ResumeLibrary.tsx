@@ -1,3 +1,4 @@
+import AIContentNotice from '../../components/common/AIContentNotice';
 import { useEffect, useRef, useState } from 'react';
 import { App } from 'antd';
 import { useQuery } from '@tanstack/react-query';
@@ -163,6 +164,7 @@ export default function ResumeLibrary({
   if (mode === 'demo') return <p className="muted">演示模式不收集简历文件，请连接真实后端后使用简历管理。</p>;
   return (
     <div className="resume-library">
+      {(successful.length > 0 || resumes.data?.some(pending) || (busy && phase !== '正在上传简历')) && <AIContentNotice compact />}
       {preview && (
         <OriginalResumePreview key={preview.id} resume={preview} onClose={() => setPreview(null)} />
       )}

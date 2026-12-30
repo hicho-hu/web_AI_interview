@@ -939,3 +939,8 @@
 }
 
 .practice-live-caption{margin:16px 0;padding:16px 18px;border:1px solid var(--line,#e4e8f0);border-radius:14px;background:var(--page,#f6f8fc);max-height:240px;overflow:auto;text-align:left}.practice-live-caption p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;margin:10px 0}.practice-live-caption small{color:var(--muted,#7987a0)}
+
+.practice-closing-message { margin: 16px 0; padding: 18px 20px; }
+.practice-closing-message > strong { font-size: 15px; color: #405b8a; }
+.practice-closing-message > p { margin: 10px 0 14px; line-height: 1.8; }
+.practice-voice-overflow > .btn + .btn { margin-left: 10px; }

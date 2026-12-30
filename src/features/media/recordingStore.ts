@@ -1,5 +1,6 @@
 import { fixWebmDuration } from '@fix-webm-duration/fix';
 import type { CaptionCue } from './captions';
+import type { Utterance } from './voiceActivity';
 
 export interface SessionRecording {
   id: string;
@@ -16,18 +17,58 @@ export interface SessionRecording {
   uploadedCaptionsId?: string;
   captions?: CaptionCue[];
 }
+export interface AnswerDraft {
+  id: string;
+  turnId: string;
+  turnNo: number;
+  blob: Blob;
+  duration: number;
+  parts: Utterance[];
+  revision: number;
+  requestKey: string;
+  committed: boolean;
+  endSession?: boolean;
+  assetId?: string;
+  supplementTo?: string;
+  skipQuestion?: boolean;
+  body?: {
+    asset_id?: string;
+    client_duration_ms: number;
+    end_session?: boolean;
+    supplement_to_turn_id?: string;
+    skip_question?: boolean;
+    live_transcript_id?: string;
+  };
+}
+interface StoredAnswer extends AnswerDraft {
+  userId: string;
+  interviewId: string;
+  savedAt: number;
+}
+
 type Kind = 'audio' | 'video';
 let connection: Promise<IDBDatabase> | null = null;
 function db() {
   connection ||= new Promise((resolve, reject) => {
-    const open = indexedDB.open('interview-session-recordings', 1);
+    const open = indexedDB.open('interview-session-recordings', 2);
+    let blocked = false;
+    open.onblocked = () => {
+      blocked = true;
+      connection = null;
+      reject(new Error('请关闭其他面试页面后重试本地备份'));
+    };
     open.onupgradeneeded = () => {
       const database = open.result;
-      database.createObjectStore('sessions', { keyPath: 'id' });
-      database.createObjectStore('chunks', { keyPath: ['sessionId', 'kind', 'index'] });
+      if (!database.objectStoreNames.contains('sessions')) database.createObjectStore('sessions', { keyPath: 'id' });
+      if (!database.objectStoreNames.contains('chunks')) database.createObjectStore('chunks', { keyPath: ['sessionId', 'kind', 'index'] });
+      if (!database.objectStoreNames.contains('answers')) database.createObjectStore('answers', { keyPath: ['userId', 'interviewId', 'id'] });
     };
-    open.onsuccess = () => resolve(open.result);
-    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      if (blocked) { open.result.close(); return; }
+      open.result.onversionchange = () => { open.result.close(); connection = null; };
+      resolve(open.result);
+    };
+    open.onerror = () => { connection = null; reject(open.error); };
   });
   return connection;
 }
@@ -41,16 +82,35 @@ async function write(store: string, value: unknown) {
     tx.onabort = () => reject(tx.error);
   });
 }
-async function all<T>(store: string): Promise<T[]> {
+function answersRange(userId: string, interviewId?: string) {
+  return IDBKeyRange.bound([userId, interviewId || '', ''], [userId, interviewId || '\uffff', '\uffff']);
+}
+async function all<T>(store: string, range?: IDBKeyRange): Promise<T[]> {
   const database = await db();
   return new Promise((resolve, reject) => {
-    const request = database.transaction(store).objectStore(store).getAll();
+    const request = database.transaction(store).objectStore(store).getAll(range);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 export const recordingStore = {
   save: (session: SessionRecording) => write('sessions', session),
+  saveAnswer: (userId: string, interviewId: string, answer: AnswerDraft) =>
+    write('answers', { ...answer, userId, interviewId, savedAt: Date.now() } satisfies StoredAnswer),
+  async answerDrafts(userId: string, interviewId: string) {
+    return (await all<StoredAnswer>('answers', answersRange(userId, interviewId)))
+      .sort((left, right) => right.savedAt - left.savedAt);
+  },
+  async removeAnswer(userId: string, interviewId: string, answerId: string) {
+    const database = await db();
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction('answers', 'readwrite');
+      tx.objectStore('answers').delete([userId, interviewId, answerId]);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  },
   append: (sessionId: string, kind: Kind, index: number, blob: Blob) =>
     write('chunks', { sessionId, kind, index, blob }),
   async list(userId: string, interviewId: string) {
@@ -80,7 +140,8 @@ export const recordingStore = {
     );
     const database = await db();
     await new Promise<void>((resolve, reject) => {
-      const tx = database.transaction(['sessions', 'chunks'], 'readwrite');
+      const tx = database.transaction(['sessions', 'chunks', 'answers'], 'readwrite');
+      tx.objectStore('answers').delete(answersRange(userId, interviewId));
       for (const s of sessions) {
         tx.objectStore('sessions').delete(s.id);
         for (const kind of ['audio', 'video'])

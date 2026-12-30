@@ -140,7 +140,7 @@ export class InterviewTurnManager {
     this.checked = text;
     const pending = Promise.resolve().then(() =>
       this.check({
-        transcript: text,
+        transcript: Array.from(text).slice(-6000).join(""),
         silence_ms: Math.min(180000, Math.round(quietMs)),
         revision,
       }),

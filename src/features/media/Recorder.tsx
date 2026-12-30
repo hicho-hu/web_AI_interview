@@ -1,3 +1,4 @@
+import { fixWebmDuration } from '@fix-webm-duration/fix';
 import { useEffect, useRef, useState } from 'react';
 import { App } from 'antd';
 import { Circle, LoaderCircle, Mic, RotateCcw, ShieldCheck, Square, Upload, Video } from 'lucide-react';
@@ -33,7 +34,7 @@ export default function Recorder({
   liveRound?: number;
   onLiveTranscript?: (text: string) => void;
 }) {
-  const [state, setState] = useState<'idle' | 'recording' | 'ready' | 'uploading'>('idle');
+  const [state, setState] = useState<'idle' | 'preparing' | 'recording' | 'stopping' | 'ready' | 'uploading'>('idle');
   const [blob, setBlob] = useState<Blob | null>(null);
   const [url, setUrl] = useState('');
   const [seconds, setSeconds] = useState(0);
@@ -45,6 +46,7 @@ export default function Recorder({
   const [captionNotice, setCaptionNotice] = useState('');
   const captionPanel = useRef<HTMLDivElement>(null);
   const startingCapture = useRef(false);
+  const uploading = useRef(false);
   const captions = useRef<PracticeCaptions | null>(null);
   const finalCaption = useRef<Promise<string | null> | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
@@ -55,7 +57,6 @@ export default function Recorder({
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const uploaded = useRef<string | null>(null);
   const { message } = App.useApp();
-  const limit = mode === 'VIDEO' ? 120 : 180;
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -67,7 +68,7 @@ export default function Recorder({
     };
   }, []);
   useEffect(() => {
-    onDirty(state === 'recording' || !!blob);
+    onDirty(state === 'recording' || state === 'stopping' || !!blob);
   }, [state, blob, onDirty]);
   useEffect(() => {
     if (!blob) {
@@ -81,7 +82,9 @@ export default function Recorder({
   useEffect(() => {
     if (disabled && recorder.current?.state === 'recording') recorder.current.stop();
   }, [disabled]);
-  useEffect(() => { if (captionPanel.current) captionPanel.current.scrollTop = captionPanel.current.scrollHeight; }, [caption]);
+  useEffect(() => {
+    if (captionPanel.current) captionPanel.current.scrollTop = captionPanel.current.scrollHeight;
+  }, [caption]);
   async function start() {
     if (startingCapture.current || recorder.current?.state === 'recording') return;
     setError(null);
@@ -94,10 +97,12 @@ export default function Recorder({
       return;
     }
     startingCapture.current = true;
+    setState('preparing');
     try {
       await api.ensureConsents(mode === 'VIDEO' ? ['MICROPHONE', 'CAMERA'] : ['MICROPHONE']);
+      if (!mounted.current) return;
       const media = await navigator.mediaDevices.getUserMedia({
-        audio: true,
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         video:
           mode === 'VIDEO'
             ? {
@@ -131,14 +136,28 @@ export default function Recorder({
       rec.ondataavailable = (e) => {
         if (e.data.size) chunks.push(e.data);
       };
-      rec.onstop = () => {
+      rec.onstop = async () => {
+        if (mounted.current) setState('stopping');
         finalCaption.current = captions.current?.finish() || null;
         if (timer.current) clearInterval(timer.current);
         media.getTracks().forEach((t) => t.stop());
         if (!mounted.current) return;
         const type = rec.mimeType.split(';')[0];
-        const result = new Blob(chunks, { type });
-        const recordedDuration = Math.max(1, Math.min(limit * 1000, Date.now() - started.current));
+        let result = new Blob(chunks, { type });
+        const recordedDuration = Math.max(1, Date.now() - started.current);
+        if (type.includes('webm')) {
+          try {
+            result = await fixWebmDuration(result, recordedDuration, { logger: false });
+          } catch {
+            /* Server can measure packets if the browser cannot add metadata. */
+          }
+        }
+        if (!mounted.current) return;
+        if (!result.size) {
+          setState('idle');
+          setError(new Error('未采集到录音，请检查麦克风后重试。'));
+          return;
+        }
         setDuration(recordedDuration);
         setBlob(result);
         setState('ready');
@@ -156,21 +175,36 @@ export default function Recorder({
       });
       captions.current?.dispose();
       finalCaption.current = null;
-      setCaption(''); setCaptionNotice('');
-      if (practiceId && liveRound) captions.current = new PracticeCaptions(media, practiceId, liveRound,
-        (value) => { if (mounted.current) setCaption(value); },
-        () => { if (mounted.current) setCaptionNotice('实时识别暂不可用，录音继续，停止后将自动补全文字。'); });
-      if (captions.current && !await captions.current.prepare()) {
-        captions.current.dispose(); captions.current = null;
+      setCaption('');
+      setCaptionNotice('');
+      if (practiceId && liveRound)
+        captions.current = new PracticeCaptions(
+          media,
+          practiceId,
+          liveRound,
+          (value) => {
+            if (mounted.current) setCaption(value);
+          },
+          () => {
+            if (mounted.current) setCaptionNotice('实时识别暂不可用，录音继续，停止后将自动补全文字。');
+          },
+        );
+      if (captions.current && !(await captions.current.prepare())) {
+        captions.current.dispose();
+        captions.current = null;
         setCaptionNotice('实时识别暂不可用，录音继续，停止后将自动补全文字。');
       }
-      if (!mounted.current) { captions.current?.dispose(); media.getTracks().forEach(t => t.stop()); return; }
+      if (!mounted.current) {
+        captions.current?.dispose();
+        media.getTracks().forEach((t) => t.stop());
+        return;
+      }
       recorder.current = rec;
       setBlob(null);
       uploaded.current = null;
       setSeconds(0);
       started.current = Date.now();
-      rec.start();
+      rec.start(1000);
       setState('recording');
       requestAnimationFrame(() => {
         if (video.current) {
@@ -181,10 +215,12 @@ export default function Recorder({
       timer.current = setInterval(() => {
         const sec = Math.floor((Date.now() - started.current) / 1000);
         setSeconds(sec);
-        if (sec >= limit && rec.state === 'recording') rec.stop();
       }, 250);
     } catch (e) {
       stream.current?.getTracks().forEach((t) => t.stop());
+      captions.current?.dispose();
+      if (!mounted.current) return;
+      setState('idle');
       setError(
         e instanceof DOMException
           ? new Error(
@@ -194,10 +230,13 @@ export default function Recorder({
             )
           : e,
       );
-    } finally { startingCapture.current = false; }
+    } finally {
+      startingCapture.current = false;
+    }
   }
   async function upload(recordedBlob = blob, recordedDuration = duration) {
-    if (!recordedBlob) return;
+    if (!recordedBlob || uploading.current || !mounted.current) return;
+    uploading.current = true;
     setState('uploading');
     onUploadingChange?.(true);
     setError(null);
@@ -206,7 +245,9 @@ export default function Recorder({
       if (!mounted.current) return;
       if (transcript && onLiveTranscript) {
         onLiveTranscript(transcript);
-        setBlob(null); setState('idle'); onDirty(false);
+        setBlob(null);
+        setState('idle');
+        onDirty(false);
         return;
       }
       if (!uploaded.current) {
@@ -226,15 +267,18 @@ export default function Recorder({
         );
         uploaded.current = ticket.asset_id;
       }
+      if (!mounted.current) return;
       await onUploaded(uploaded.current, recordedDuration);
+      if (!mounted.current) return;
       setBlob(null);
       setState('idle');
       onDirty(false);
       void message.success(autoUpload ? '录音已转成文字，可继续编辑' : '回答已提交，正在处理');
     } catch (e) {
-      setError(e);
-      setState('ready');
+      if (mounted.current) { setError(e); setState('ready'); }
     } finally {
+      uploading.current = false;
+      // Parent needs to unlock its editor even if successful append closes the dialog.
       onUploadingChange?.(false);
     }
   }
@@ -262,7 +306,9 @@ export default function Recorder({
             <p>
               {state === 'recording'
                 ? formatClock(seconds)
-                : `每段最长 ${limit / 60} 分钟，${autoUpload ? '停止后自动转成文字' : '停止后可回放或重录'}`}
+                : autoUpload
+                  ? '支持连续作答，停止后自动转成文字'
+                  : '支持连续作答，停止后可回放或重录'}
             </p>
             {state === 'recording' && (
               <div className="record-wave">
@@ -281,9 +327,18 @@ export default function Recorder({
         )}
       </div>
       {practiceId && liveRound && (
-        <div ref={captionPanel} className="practice-live-caption" role="status" aria-live="polite" aria-atomic="true">
+        <div
+          ref={captionPanel}
+          className="practice-live-caption"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
           <strong>实时识别</strong>
-          <p>{caption || (state === 'recording' ? '正在聆听，请开始回答…' : '开始录音后，这里会实时显示你的回答')}</p>
+          <p>
+            {caption ||
+              (state === 'recording' ? '正在聆听，请开始回答…' : '开始录音后，这里会实时显示你的回答')}
+          </p>
           {captionNotice && <small>{captionNotice}</small>}
         </div>
       )}
@@ -302,10 +357,14 @@ export default function Recorder({
       {error !== null && <ErrorState error={error} />}
       <div className="record-actions">
         {state === 'recording' ? (
-          <button className="btn danger" onClick={() => recorder.current?.stop()}>
+          <button className="btn danger" onClick={() => {
+            if (recorder.current?.state === 'recording') { setState('stopping'); recorder.current.stop(); }
+          }}>
             <Square size={15} fill="currentColor" />
             停止录制
           </button>
+        ) : state === 'preparing' || state === 'stopping' ? (
+          <span className="inline muted"><LoaderCircle className="spin" size={17} />{state === 'preparing' ? '正在连接麦克风…' : '正在保存录音…'}</span>
         ) : state === 'ready' ? (
           <>
             <button
@@ -337,7 +396,11 @@ export default function Recorder({
           </button>
         )}
       </div>
-      <p className="record-local-note">{autoUpload ? '停止录制后自动转写并追加到回答，仍需提交文本才能完成作答。' : '未提交的录制仅保存在当前页面，刷新或离开后会丢失。'}</p>
+      <p className="record-local-note">
+        {autoUpload
+          ? '停止录制后自动转写并追加到回答，仍需提交文本才能完成作答。'
+          : '未提交的录制仅保存在当前页面，刷新或离开后会丢失。'}
+      </p>
     </div>
   );
 }

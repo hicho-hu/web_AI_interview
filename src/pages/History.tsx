@@ -1,3 +1,4 @@
+import AIContentNotice from '../components/common/AIContentNotice';
 import AppSelect from '../components/common/AppSelect';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -71,6 +72,7 @@ export default function History() {
   }
   return (
     <div className="history-page history-compact">
+      {items.length > 0 && <AIContentNotice />}
       <PageHeading
 
         title="模拟面试记录"

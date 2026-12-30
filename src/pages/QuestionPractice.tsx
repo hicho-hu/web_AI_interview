@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Modal } from 'antd';
+import { useErrorToast } from '../components/common/useErrorToast';
+import AIContentNotice from '../components/common/AIContentNotice';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
+import { useLeaveConfirmation } from '../features/interviews/useLeaveConfirmation';
+import { App, Modal } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -12,6 +15,8 @@ import {
   RotateCcw,
   LoaderCircle,
   Square,
+  Volume2,
+  Pause,
 } from 'lucide-react';
 import { PageHeading, ErrorState, Loading } from '../components/common/ui';
 import Recorder from '../features/media/Recorder';
@@ -22,18 +27,24 @@ import { ApiError, completeOperation, operationKey } from '../services/client';
 import { VipUpgradeModal } from '../features/billing/VipUpgrade';
 import { randomUUID } from '../utils/uuid';
 import { useSession } from '../stores/session';
+import { userStorageKey } from '../utils/userStorageKey';
+import { useQuestionAudio } from '../features/questions/useQuestionAudio';
+import { clearPracticeDraft, practiceDraftKey, readPracticeDraft, writePracticeDraft, type PracticeDraft } from '../features/questions/draft';
 import type { PracticeSession } from '../features/questions/types';
 import '../styles/question-practice.css';
 import ExperienceFeedback from '../features/feedback/ExperienceFeedback';
 import {
   appendPracticeTranscript,
   MAX_PRACTICE_ANSWER_LENGTH,
+  PRACTICE_CLOSING_MESSAGE,
 } from '../features/questions/answer';
 
 export default function QuestionPractice() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const uid = useSession((s) => s.user?.id);
+  const owner = useSession((s) => userStorageKey(s.user));
+  const { modal } = App.useApp();
   const queryClient = useQueryClient();
   const session = useQuery({
     queryKey: ['practice-session', uid, id],
@@ -43,6 +54,7 @@ export default function QuestionPractice() {
       query.state.data?.status === 'FINISHING' ? 1500 : false,
   });
   const row = session.data;
+  useErrorToast(row?.status === 'REPORT_FAILED' ? '报告生成失败，请重试，已提交的回答已保存。' : null);
   const current = row?.rounds.find((round) => round.answer === null);
   const [text, setText] = useState('');
   const textRef = useRef('');
@@ -50,20 +62,52 @@ export default function QuestionPractice() {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [voiceUploading, setVoiceUploading] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState('');
+  const transcriptRef = useRef('');
+  const [voiceDirty, setVoiceDirty] = useState(false);
   const [voiceError, setVoiceError] = useState<unknown>(null);
   const [busy, setBusy] = useState('');
+  const busyRef = useRef('');
   const [error, setError] = useState<unknown>(null);
   const [vipOpen, setVipOpen] = useState(false);
-  const attempt = useRef<{ payload: string; key: string } | null>(null);
-  const noDirty = useCallback((_value: boolean) => {}, []);
+  const attempt = useRef<PracticeDraft['attempt']>(null);
+  const draftKey = practiceDraftKey(owner, id);
+  const round = row?.status === 'IN_PROGRESS' ? current?.round_no : undefined;
+  const scope = round ? `${draftKey}.${round}` : '';
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const blocker = useBlocker(voiceDirty || voiceUploading);
+  useLeaveConfirmation(blocker, async () => {}, {
+    title: '离开当前真题实操？', content: '本段录音尚未完成转写，离开后需要重新录制。已输入的文字会保留。',
+    okText: '确认离开', cancelText: '继续作答',
+  });
   useEffect(() => {
-    setText('');
-    textRef.current = '';
+    const warn = (event: BeforeUnloadEvent) => {
+      if (voiceDirty || voiceUploading) { event.preventDefault(); event.returnValue = ''; }
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [voiceDirty, voiceUploading]);
+  const speech = useQuestionAudio(id, voiceOpen || !!busy);
+  useErrorToast(speech.error?.message);
+  useEffect(() => {
+    const saved = round ? readPracticeDraft(draftKey, round) : { text: '', transcript: '', attempt: null };
+    if (!round && row && row.status !== 'IN_PROGRESS') clearPracticeDraft(draftKey);
+    textRef.current = saved.text;
+    transcriptRef.current = saved.transcript;
+    attempt.current = saved.attempt;
+    setText(saved.text);
     setVoiceOpen(false);
-    setVoiceTranscript('');
+    setVoiceDirty(false);
+    setVoiceTranscript(saved.transcript);
     setVoiceError(null);
-    attempt.current = null;
-  }, [id, current?.round_no]);
+  }, [draftKey, round, row?.status]);
+  function markBusy(value: string) { busyRef.current = value; setBusy(value); }
+  function saveDraft() {
+    if (round && currentScope.current === scope)
+      writePracticeDraft(draftKey, { round, text: textRef.current, transcript: transcriptRef.current, attempt: attempt.current });
+  }
   async function accept(result: PracticeSession) {
     queryClient.setQueryData(['practice-session', uid, id], result);
     await Promise.all([
@@ -74,75 +118,108 @@ export default function QuestionPractice() {
   function changeText(value: string) {
     textRef.current = value;
     setText(value);
+    saveDraft();
   }
   async function submit(endSession = false) {
-    if (busy || !current || !text.trim()) return;
+    if (busyRef.current || !current || voiceOpen || voiceUploading || transcriptRef.current || !textRef.current.trim()) return;
     const body = {
       round_no: current.round_no,
-      text: text.trim(),
+      text: textRef.current.trim(),
       mode: 'TEXT' as const,
       end_session: endSession,
     };
     const payload = JSON.stringify(body);
     if (attempt.current?.payload !== payload)
       attempt.current = { payload, key: randomUUID() };
-    setBusy(endSession ? 'finish' : 'answer');
+    saveDraft();
+    markBusy(endSession ? 'finish' : 'answer');
     setError(null);
     try {
-      await accept(await practiceApi.answer(id, body, attempt.current.key));
-      attempt.current = null;
+      const result = await practiceApi.answer(id, body, attempt.current.key);
+      clearPracticeDraft(draftKey, body.round_no);
+      if (mounted.current && currentScope.current === scope) attempt.current = null;
+      await accept(result);
     } catch (failure) {
-      setError(failure);
+      if (mounted.current && currentScope.current === scope) setError(failure);
+      // A lost response may already have advanced the round. Query before retrying.
+      const latest = await practiceApi.session(id).catch(() => null);
+      if (latest && (latest.status !== 'IN_PROGRESS' || latest.rounds.find((item) => item.answer === null)?.round_no !== body.round_no)) {
+        clearPracticeDraft(draftKey, body.round_no);
+        await accept(latest);
+      }
     } finally {
-      setBusy('');
+      if (mounted.current) markBusy('');
     }
   }
   async function finish() {
-    if (busy) return;
-    if (current && text.trim()) {
+    if (busyRef.current || voiceOpen || voiceUploading || transcriptRef.current) return;
+    if (current && textRef.current.trim()) {
       await submit(true);
       return;
     }
     if (!row?.rounds.some((round) => round.answer)) return;
     const scope = `practice-finish:${uid}:${id}`;
-    setBusy('finish');
+    markBusy('finish');
     setError(null);
     try {
       await accept(await practiceApi.finish(id, operationKey(scope)));
+      clearPracticeDraft(draftKey);
       completeOperation(scope);
     } catch (failure) {
       setError(failure);
     } finally {
-      setBusy('');
+      if (mounted.current) markBusy('');
     }
   }
   function appendVoice(transcript: string) {
-    changeText(appendPracticeTranscript(textRef.current, transcript));
-    setVoiceTranscript('');
-    setVoiceError(null);
-    setVoiceOpen(false);
-    requestAnimationFrame(() => inputRef.current?.focus());
+    if (!mounted.current || currentScope.current !== scope || !round) return;
+    try {
+      const combined = appendPracticeTranscript(textRef.current, transcript);
+      transcriptRef.current = '';
+      setVoiceTranscript('');
+      changeText(combined);
+      setVoiceError(null);
+      setVoiceOpen(false);
+      setVoiceDirty(false);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    } catch (failure) {
+      transcriptRef.current = transcript;
+      setVoiceTranscript(transcript);
+      setVoiceError(failure);
+      setVoiceDirty(false);
+      saveDraft();
+    }
+  }
+  function closeRecorder() {
+    if (voiceUploading || busyRef.current === 'asr') return;
+    if (voiceDirty) {
+      modal.confirm({ title: '关闭语音输入？', content: '本段录音尚未完成转写，关闭后需要重新录制。',
+        okText: '关闭录音', cancelText: '继续录音', onOk: () => { setVoiceDirty(false); setVoiceOpen(false); } });
+    } else setVoiceOpen(false);
+  }
+  function discardTranscript() {
+    modal.confirm({ title: '放弃这段待追加的转写？', content: '原有文字回答会保留。', okText: '放弃转写', cancelText: '继续编辑',
+      onOk: () => { transcriptRef.current = ''; setVoiceTranscript(''); setVoiceError(null); saveDraft(); setVoiceOpen(false); } });
   }
   async function transcribe(assetId: string) {
     if (!current) return;
-    const scope = `practice-asr:${uid}:${id}:${assetId}`;
-    setBusy('asr');
+    const operationScope = `practice-asr:${uid}:${id}:${assetId}`;
+    markBusy('asr');
     setError(null);
     try {
       const result = await practiceApi.transcribe(
         id,
         current.round_no,
         assetId,
-        operationKey(scope),
+        operationKey(operationScope),
       );
-      completeOperation(scope);
-      setVoiceTranscript(result.text);
-      appendVoice(result.text);
+      completeOperation(operationScope);
+      if (mounted.current && currentScope.current === scope) appendVoice(result.text);
     } catch (failure) {
-      setVoiceError(failure);
+      if (mounted.current && currentScope.current === scope) setVoiceError(failure);
       throw failure;
     } finally {
-      setBusy('');
+      if (mounted.current) markBusy('');
     }
   }
   async function again() {
@@ -151,7 +228,7 @@ export default function QuestionPractice() {
       return;
     }
     const scope = `practice-again:${uid}:${id}`;
-    setBusy('again');
+    markBusy('again');
     setError(null);
     try {
       const next = await practiceApi.start(
@@ -176,12 +253,12 @@ export default function QuestionPractice() {
         setVipOpen(true);
       else setError(failure);
     } finally {
-      setBusy('');
+      if (mounted.current) markBusy('');
     }
   }
   async function reportAction(kind: 'retry' | 'regenerate') {
     const scope = `practice-report-${kind}:${uid}:${id}`;
-    setBusy(kind);
+    markBusy(kind);
     setError(null);
     try {
       await accept(
@@ -193,13 +270,14 @@ export default function QuestionPractice() {
     } catch (failure) {
       setError(failure);
     } finally {
-      setBusy('');
+      if (mounted.current) markBusy('');
     }
   }
   return (
     <div
       className={`question-practice-page ${row?.report ? 'has-review' : ''}`}
     >
+      {row && (row.report || row.rounds.some((round) => round.round_no > 1 && !!round.question) || row.status === 'FINISHING' || ['answer', 'finish'].includes(busy)) && <AIContentNotice />}
       <Link to="/question-bank" className="practice-back">
         <ArrowLeft size={16} />
         返回公司题库
@@ -215,7 +293,7 @@ export default function QuestionPractice() {
         id={id}
         ready={
           !!row &&
-          ['FINISHING', 'COMPLETED', 'REPORT_FAILED'].includes(row.status)
+          ['COMPLETED', 'REPORT_FAILED'].includes(row.status) && speech.playing !== 'closing' && speech.loading !== 'closing'
         }
       />
       {session.isLoading ? (
@@ -233,6 +311,16 @@ export default function QuestionPractice() {
                 <span>最多 {row.max_rounds} 轮 · 首问及追问</span>
               </div>
             </section>
+            {row.status !== 'IN_PROGRESS' && (
+              <section className="panel practice-closing-message" aria-label="AI 面试官结束语">
+                <strong>天天AI面试官 · 结束语</strong>
+                <p>{row.closing_message || PRACTICE_CLOSING_MESSAGE}</p>
+                <button className="btn secondary small" disabled={speech.loading !== null || !!busy} onClick={() => void speech.toggle('closing')}>
+                  {speech.loading === 'closing' ? <LoaderCircle className="spin" size={16} /> : speech.playing === 'closing' ? <Pause size={16} /> : <Volume2 size={16} />}
+                  {speech.playing === 'closing' ? '暂停结束语' : '播放结束语'}
+                </button>
+              </section>
+            )}
             {row.report && (
               <PracticeReview
                 row={row}
@@ -260,9 +348,8 @@ export default function QuestionPractice() {
                       </span>
                     </div>
                     <PracticeConversation
-                      sessionId={id}
                       rounds={row.rounds}
-                      suspended={voiceOpen || !!busy}
+                      speech={speech}
                     />
                   </>
                 ) : (
@@ -275,9 +362,8 @@ export default function QuestionPractice() {
                       </small>
                     </summary>
                     <PracticeConversation
-                      sessionId={id}
                       rounds={row.rounds}
-                      suspended={!!busy}
+                      speech={speech}
                     />
                   </details>
                 )}
@@ -313,6 +399,9 @@ export default function QuestionPractice() {
                         </button>
                       )}
                     </div>
+                    {!!voiceTranscript && !voiceOpen && (
+                      <div className="info-banner">有一段语音转写尚未追加，精简文字后可继续追加。<button className="text-link" onClick={() => setVoiceOpen(true)}>查看保留的转写</button></div>
+                    )}
                     <div className="practice-answer-footer">
                       <span>
                         {text.length} / {MAX_PRACTICE_ANSWER_LENGTH}
@@ -320,7 +409,7 @@ export default function QuestionPractice() {
                       <div className="practice-answer-actions">
                         <button
                           className="btn primary"
-                          disabled={!!busy || voiceUploading || !text.trim()}
+                          disabled={!!busy || voiceUploading || !!voiceTranscript || !text.trim()}
                           onClick={() => void submit()}
                         >
                           <Send size={16} />
@@ -335,10 +424,11 @@ export default function QuestionPractice() {
                           disabled={
                             !!busy ||
                             voiceUploading ||
+                            !!voiceTranscript ||
                             (!text.trim() &&
                               !row.rounds.some((round) => round.answer))
                           }
-                          onClick={() => void finish()}
+                          onClick={() => modal.confirm({ title: '结束本题作答？', content: '将根据已提交及当前输入的回答生成复盘报告。', okText: '结束作答', cancelText: '继续回答', onOk: () => finish() })}
                         >
                           <Square size={14} fill="currentColor" />
                           {busy === 'finish' ? '正在保存…' : '结束作答'}
@@ -357,7 +447,8 @@ export default function QuestionPractice() {
                       destroyOnHidden
                       closable={!voiceUploading && busy !== 'asr'}
                       maskClosable={!voiceUploading && busy !== 'asr'}
-                      onCancel={() => setVoiceOpen(false)}
+                      keyboard={!voiceUploading && busy !== 'asr'}
+                      onCancel={closeRecorder}
                     >
                       <p className="practice-voice-description">
                         录音时实时显示识别文字，停止后追加到回答，可编辑后提交。
@@ -388,6 +479,7 @@ export default function QuestionPractice() {
                           >
                             追加到回答
                           </button>
+                          <button className="btn secondary" onClick={discardTranscript}>放弃本段转写</button>
                         </div>
                       ) : (
                         <Recorder
@@ -395,10 +487,10 @@ export default function QuestionPractice() {
                           mode="VOICE"
                           practiceId={id}
                           liveRound={current.round_no}
-                          onLiveTranscript={(value) => { setVoiceTranscript(value); appendVoice(value); }}
+                          onLiveTranscript={appendVoice}
                           turnId={`${id}-${current.round_no}`}
                           disabled={busy === 'asr'}
-                          onDirty={noDirty}
+                          onDirty={setVoiceDirty}
                           onUploaded={transcribe}
                           autoUpload
                           onUploadingChange={setVoiceUploading}

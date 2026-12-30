@@ -30,9 +30,6 @@ export default function LegalFooter({
         © {new Date().getFullYear()} {operator} 版权所有
       </p>
       {showRegistration && <p className="legal-footer-registration"><IcpRecord /></p>}
-      {!compact && (
-        <p>AI生成内容仅供面试练习参考，不构成招聘评价或录用承诺。</p>
-      )}
     </footer>
   );
 }

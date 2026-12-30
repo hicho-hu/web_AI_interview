@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Headphones, LoaderCircle, MonitorPlay, RotateCcw, Upload } from 'lucide-react';
 import { api } from '../../services/api';
@@ -8,7 +8,8 @@ import { recordingStore, type SessionRecording } from '../../features/media/reco
 import { loadCapture, uploadSession } from '../../features/media/sessionUpload';
 import { signedUrl } from '../../features/media/upload';
 import { ErrorState } from './ui';
-import { formatClock } from '../../utils/interview';
+import { dateText, formatClock } from '../../utils/interview';
+import { replayGroups } from '../../features/media/replayGroups';
 import type { CaptureResult } from '../../features/media/ConversationCapture';
 import { captionsVtt, parseCaptionsVtt, type CaptionCue } from '../../features/media/captions';
 
@@ -21,6 +22,9 @@ export default function SessionReplay({
 }) {
   const userId = useSession((s) => userStorageKey(s.user));
   const [local, setLocal] = useState<SessionRecording[]>([]);
+  const [selectedRecording, setSelectedRecording] = useState('');
+  const audioPlayer = useRef<HTMLAudioElement>(null);
+  const videoPlayer = useRef<HTMLVideoElement>(null);
   const [audio, setAudio] = useState('');
   const [video, setVideo] = useState('');
   const [error, setError] = useState<unknown>(null);
@@ -47,14 +51,25 @@ export default function SessionReplay({
       active = false;
     };
   }, [userId, interviewId]);
-  const session = capture?.session || local[0];
+  const groups = replayGroups(
+    capture ? [...local.filter((entry) => entry.id !== capture.session.id), capture.session] : local,
+    remote.data || [],
+  );
+  const group = groups.find((entry) => entry.id === selectedRecording) || groups.at(-1);
+  const session = group?.session;
+  const selectedCapture = session?.id === capture?.session.id ? capture : undefined;
+  const cloudAudio = group?.audio;
+  const cloudVideo = group?.video;
+  const cloudCaptions = group?.captions;
   useEffect(() => {
     let active = true;
     const urls: string[] = [];
     setAudio('');
     setVideo('');
+    setPlayhead(0);
+    setError(null);
     if (session)
-      void (capture ? Promise.resolve(capture) : loadCapture(session))
+      void (selectedCapture ? Promise.resolve(selectedCapture) : loadCapture(session))
         .then((result) => {
           if (!active) return;
           if (result.audio.size) {
@@ -68,30 +83,12 @@ export default function SessionReplay({
             setVideo(url);
           }
         })
-        .catch(setError);
+        .catch((failure) => { if (active) setError(failure); });
     return () => {
       active = false;
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [session?.id, capture]);
-  // Local recordings carry the exact pair of cloud asset IDs. Never combine the
-  // latest local video with an older cloud audio after a partial upload or resume.
-  const cloudAudio = remote.data
-    ?.filter(
-      (m) =>
-        m.media_type === 'SESSION_AUDIO' &&
-        m.status === 'READY' &&
-        (!session || m.id === session.uploadedAudioId),
-    )
-    .at(-1);
-  const cloudVideo = remote.data
-    ?.filter(
-      (m) =>
-        m.media_type === 'SESSION_VIDEO' &&
-        m.status === 'READY' &&
-        (!session || m.id === session.uploadedVideoId),
-    )
-    .at(-1);
+  }, [group?.id, session?.id, selectedCapture]);
   const audioSource = audio || (cloudAudio?.download_url ? signedUrl(cloudAudio.download_url) : '');
   const videoSource = video || (cloudVideo?.download_url ? signedUrl(cloudVideo.download_url) : '');
   const audioType = (session?.audioType || cloudAudio?.content_type || '').split(';')[0];
@@ -113,14 +110,6 @@ export default function SessionReplay({
       (!session.videoType || !!session.uploadedVideoId) &&
       (!session.captions?.length || !!session.uploadedCaptionsId)
     : !!cloudAudio && (!cloudVideo || !!cloudVideo.download_url);
-  const cloudCaptions = remote.data
-    ?.filter(
-      (m) =>
-        m.media_type === 'SESSION_CAPTIONS' &&
-        m.status === 'READY' &&
-        (!session || m.id === session.uploadedCaptionsId),
-    )
-    .at(-1);
   useEffect(() => {
     let active = true,
       url = '';
@@ -151,9 +140,9 @@ export default function SessionReplay({
       abort.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [session?.id, cloudCaptions?.download_url]);
+  }, [group?.id, session?.id, cloudCaptions?.download_url]);
   const currentCues = cues.filter((cue) => cue.startMs <= playhead && cue.endMs >= playhead);
-  if (!session && !cloudAudio && !cloudVideo)
+  if (!session && !cloudAudio && !cloudVideo && !cloudCaptions)
     return remote.isError ? <ErrorState error={remote.error} retry={() => void remote.refetch()} /> : null;
   async function refreshPlayback() {
     setError(null);
@@ -172,7 +161,7 @@ export default function SessionReplay({
     setUploading(true);
     setError(null);
     try {
-      const updated = await uploadSession(capture || (await loadCapture(session)), setProgress);
+      const updated = await uploadSession(selectedCapture || (await loadCapture(session)), setProgress);
       setLocal((value) => value.map((s) => (s.id === updated.id ? { ...updated } : s)));
       await remote.refetch();
     } catch (e) {
@@ -189,16 +178,37 @@ export default function SessionReplay({
             <MonitorPlay size={19} />
             整场面试回放
           </h2>
-          <p>包含面试官提问与你的回答，从开始到结束连续记录</p>
+          <p>包含面试官提问与你的回答。中断后继续录制的内容按片段保存。</p>
         </div>
         <span className="tag">
           {savedRemotely
             ? '已保存到后端'
-            : capture && !capture.persisted
+            : selectedCapture && !selectedCapture.persisted
               ? '待保存 · 请先下载'
-              : '当前浏览器备份'}
+              : session ? '当前浏览器备份' : '部分媒体已保存'}
         </span>
       </div>
+      {groups.length > 1 && (
+        <label className="field recording-select">
+          <span>选择录制片段</span>
+          <select
+            value={group?.id || ''}
+            disabled={uploading}
+            onChange={(event) => setSelectedRecording(event.target.value)}
+          >
+            {groups.map((entry, index) => {
+              const duration = entry.session?.durationMs || entry.audio?.duration_ms || entry.video?.duration_ms;
+              return (
+                <option key={entry.id} value={entry.id}>
+                  第 {index + 1} 段{entry.startedAt ? ` · ${dateText(entry.startedAt)}` : ''}
+                  {duration ? ` · ${formatClock(Math.round(duration / 1000))}` : ''}
+                  {entry.audio || entry.session?.audioType ? '' : entry.video ? ' · 录像' : ' · 字幕'}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+      )}
       {session?.status === 'recording' && (
         <div className="info-banner">上次页面意外关闭，以下为已备份的录制；最后未写入的部分可能缺失。</div>
       )}
@@ -208,6 +218,8 @@ export default function SessionReplay({
       {videoSource && (
         <video
           key={`video:${videoSource}:${playbackRevision}`}
+          ref={videoPlayer}
+          onPlay={() => audioPlayer.current?.pause()}
           controls
           preload="metadata"
           playsInline
@@ -225,6 +237,8 @@ export default function SessionReplay({
           <span>整场面试录音</span>
           <audio
             key={`audio:${audioSource}:${playbackRevision}`}
+            ref={audioPlayer}
+            onPlay={() => videoPlayer.current?.pause()}
             controls
             preload="metadata"
             src={audioSource}
@@ -250,7 +264,7 @@ export default function SessionReplay({
             : cloudAudio?.duration_ms
               ? formatClock(Math.round(cloudAudio.duration_ms / 1000))
               : ''}
-          {local.length > 1 ? ` · 含 ${local.length} 次录制，正在播放最近一次` : ''}
+          {groups.length > 1 ? ` · 共 ${groups.length} 段录制` : ''}
         </span>
         {audioSource && (
           <a

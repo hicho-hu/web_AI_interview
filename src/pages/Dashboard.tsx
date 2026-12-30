@@ -1,3 +1,4 @@
+import AIContentNotice from '../components/common/AIContentNotice';
 import ChartBoundary from "../components/charts/ChartBoundary";
 import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
@@ -66,6 +67,7 @@ export default function Dashboard() {
   ];
   return (
     <div className="dashboard">
+      {items.length > 0 && <AIContentNotice />}
       <PageHeading
         title={`${user?.nickname || '你好'}，开始练习吧`}
       >

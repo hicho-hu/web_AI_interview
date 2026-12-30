@@ -1,18 +1,9 @@
+import { interviewLifetime } from '../../features/interviews/lifecycle';
+import { useErrorToast } from './useErrorToast';
 import type { ReactNode } from 'react';
-import {
-  AlertCircle,
-  ArrowRight,
-  LoaderCircle,
-  MessageSquare,
-  Mic,
-  Video,
-  Inbox,
-  RotateCcw,
-  Trash2,
-} from 'lucide-react';
+import { ArrowRight, LoaderCircle, MessageSquare, Mic, Video, Inbox, RotateCcw, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Interview, Mode } from '../../types/domain';
-import { ApiError } from '../../services/client';
 import { dateText, interviewLink, modeLabels, statusLabels } from '../../utils/interview';
 
 export function Loading({ label = '正在加载…' }: { label?: string }) {
@@ -24,21 +15,20 @@ export function Loading({ label = '正在加载…' }: { label?: string }) {
   );
 }
 export function ErrorState({ error, retry }: { error: unknown; retry?: () => void }) {
-  if (!error) return null;
+  const resetToast = useErrorToast(error);
+  if (!error || !retry) return null;
   return (
-    <div className="error-state" role="alert">
-      <AlertCircle size={23} />
-      <div>
-        <strong>{error instanceof Error ? error.message : '加载失败，请重试'}</strong>
-        {error instanceof ApiError && error.requestId && <small>请求编号：{error.requestId}</small>}
-      </div>
-      {retry && (
-        <button className="btn secondary small" onClick={retry}>
-          <RotateCcw size={15} />
-          重试
-        </button>
-      )}
-    </div>
+    <button
+      type="button"
+      className="btn secondary small error-retry-action"
+      onClick={() => {
+        resetToast();
+        retry();
+      }}
+    >
+      <RotateCcw size={15} />
+      重试
+    </button>
   );
 }
 export function Empty({
@@ -122,6 +112,7 @@ export function InterviewRows({
                 <small>
                   {item.config.duration_minutes} 分钟 · {item.config.question_count} 道主问题
                 </small>
+                {interviewLifetime(item) && <small>{interviewLifetime(item)}</small>}
               </div>
             </div>
             <span className="table-mode">{modeLabels[item.mode]}</span>
@@ -136,7 +127,7 @@ export function InterviewRows({
                 </b>
               ) : (
                 <span className={`status status-${item.status.toLowerCase()}`}>
-                  {statusLabels[item.status]}
+                  {item.lifecycle_expired ? '已超时结束' : statusLabels[item.status]}
                 </span>
               )}
             </span>

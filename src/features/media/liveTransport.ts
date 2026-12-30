@@ -100,9 +100,13 @@ export async function streamAnswer(
             const event = JSON.parse(data) as AnswerEvent;
             if (event.type === 'complete' || event.type === 'deferred') complete = true;
             onEvent(event);
+            if (complete) {
+              void reader.cancel().catch(() => undefined);
+              break;
+            }
           }
         }
-        if (done) break;
+        if (done || complete) break;
       }
       if (!complete) throw new Error('实时对话连接中断，正在恢复面试进度');
     } finally {

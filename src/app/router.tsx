@@ -1,3 +1,4 @@
+import GlobalErrorToasts from '../components/common/GlobalErrorToasts';
 import ResourceError from "../components/common/ResourceError";
 import {
   Component,
@@ -140,7 +141,8 @@ export default function Application() {
             },
           }}
         >
-          <App>
+          <App message={{ maxCount: 1 }}>
+            <GlobalErrorToasts />
             <a className="skip-link" href="#main-content">
               跳到主要内容
             </a>

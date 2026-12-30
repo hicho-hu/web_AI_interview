@@ -1,21 +1,21 @@
-export type Mode = "TEXT" | "VOICE" | "VIDEO";
+export type Mode = 'TEXT' | 'VOICE' | 'VIDEO';
 export type ModeCredits = Record<Mode, number>;
 export interface Membership {
-  level: "FREE" | "VIP";
+  level: 'FREE' | 'VIP';
   active: boolean;
   expires_at: string | null;
 }
 export type InterviewStatus =
-  | "DRAFT"
-  | "PREPARING"
-  | "READY"
-  | "IN_PROGRESS"
-  | "PAUSED"
-  | "FAILED"
-  | "FINISHING"
-  | "REPORT_FAILED"
-  | "COMPLETED"
-  | "CANCELLED";
+  | 'DRAFT'
+  | 'PREPARING'
+  | 'READY'
+  | 'IN_PROGRESS'
+  | 'PAUSED'
+  | 'FAILED'
+  | 'FINISHING'
+  | 'REPORT_FAILED'
+  | 'COMPLETED'
+  | 'CANCELLED';
 export interface User {
   membership?: Membership;
   id: string;
@@ -33,7 +33,7 @@ export interface User {
   phone_verified?: boolean;
   login_phone?: string | null;
   has_phone_password?: boolean;
-  wechat_binding?: {bound: boolean; display_name: string};
+  wechat_binding?: { bound: boolean; display_name: string };
 }
 export interface Product {
   new_user_only?: boolean;
@@ -42,7 +42,7 @@ export interface Product {
   purchase_restriction?: string | null;
   vip_days?: number;
   code: string;
-  kind?: "SINGLE" | "MONTH" | "QUARTER" | "YEAR" | "PACK";
+  kind?: 'SINGLE' | 'MONTH' | 'QUARTER' | 'YEAR' | 'PACK';
   name: string;
   amount_minor: number;
   credits: number;
@@ -56,7 +56,7 @@ export interface Product {
 export interface ProductCatalog {
   items: Product[];
   payment_enabled: boolean;
-  wechat_payment_methods?: ("NATIVE" | "JSAPI")[];
+  wechat_payment_methods?: ('NATIVE' | 'JSAPI')[];
   wechat_test_payment?: boolean;
   development_mock_payment: boolean;
   mock_payment_enabled?: boolean;
@@ -94,7 +94,7 @@ export interface BillingOrder {
   credits: number;
   interview_credits?: ModeCredits | null;
   currency: string;
-  status: "PENDING" | "PAID" | "REFUNDED" | "CANCELLED";
+  status: 'PENDING' | 'PAID' | 'REFUNDED' | 'CANCELLED';
   paid_at: string | null;
   refunded_at: string | null;
 }
@@ -112,18 +112,18 @@ export interface Page<T> {
 export interface Config {
   mode: Mode;
   duration_minutes: 15 | 30 | 45;
-  difficulty: "EASY" | "MEDIUM" | "HARD";
+  difficulty: 'EASY' | 'MEDIUM' | 'HARD';
   question_count: number;
-  language: "zh-CN" | "en-US";
+  language: 'zh-CN' | 'en-US';
   allow_follow_up: boolean;
   max_follow_ups: number;
   max_clarifications: number;
-  interview_type: "COMPREHENSIVE" | "TECHNICAL" | "BEHAVIORAL";
+  interview_type: 'COMPREHENSIVE' | 'TECHNICAL' | 'BEHAVIORAL';
 }
 export interface JobInput {
   job_title: string;
   jd_text: string;
-  seniority: "JUNIOR" | "MIDDLE" | "SENIOR" | "EXPERT";
+  seniority: 'JUNIOR' | 'MIDDLE' | 'SENIOR' | 'EXPERT';
 }
 export interface Job extends JobInput {
   id: string;
@@ -134,6 +134,8 @@ export interface Job extends JobInput {
 }
 export interface MediaAsset {
   id: string;
+  recording_id?: string;
+  created_at?: string;
   media_type: string;
   status: string;
   download_url: string | null;
@@ -156,6 +158,9 @@ export interface Turn {
   decision?: { decision?: string; reason?: string } | null;
 }
 export interface Interview {
+  lifecycle_expires_at?: string | null;
+  lifecycle_expired?: boolean;
+  lifecycle_remaining_seconds?: number | null;
   closing_message?: string | null;
   closing_audio?: MediaAsset | null;
   conversation_features?: {
@@ -251,13 +256,7 @@ export interface Resume {
   summary?: { summary: string; work_experience?: string[] };
   created_at: string;
 }
-export type ConsentKind =
-  | "PRIVACY"
-  | "TERMS"
-  | "AI_PROCESSING"
-  | "MICROPHONE"
-  | "CAMERA"
-  | "SCREEN_CAPTURE";
+export type ConsentKind = 'PRIVACY' | 'TERMS' | 'AI_PROCESSING' | 'MICROPHONE' | 'CAMERA' | 'SCREEN_CAPTURE';
 export interface Consent {
   id: string;
   consent_type: ConsentKind;
@@ -275,14 +274,14 @@ export interface UploadInput {
   content_type: string;
   size: number;
   media_type:
-    | "AUDIO"
-    | "VIDEO"
-    | "RESUME"
-    | "AVATAR"
-    | "SESSION_AUDIO"
-    | "SESSION_VIDEO"
-    | "SESSION_CAPTIONS"
-    | "PRACTICE_AUDIO";
+    | 'AUDIO'
+    | 'VIDEO'
+    | 'RESUME'
+    | 'AVATAR'
+    | 'SESSION_AUDIO'
+    | 'SESSION_VIDEO'
+    | 'SESSION_CAPTIONS'
+    | 'PRACTICE_AUDIO';
   interview_id?: string;
   turn_id?: string;
   duration_ms?: number;
@@ -295,7 +294,7 @@ export interface UploadTicket {
   method: string;
   headers: Record<string, string>;
   expires_in: number;
-  storage_backend?: "oss";
+  storage_backend?: 'oss';
   object_key?: string;
 }
 export interface OSSCredentials {
@@ -316,8 +315,7 @@ export interface InterviewInput {
   config: Config;
 }
 
-export type SMSPurpose =
-  "REGISTER" | "LOGIN" | "BIND_PHONE" | "CHANGE_PHONE" | "RESET_PASSWORD";
+export type SMSPurpose = 'REGISTER' | 'LOGIN' | 'BIND_PHONE' | 'CHANGE_PHONE' | 'RESET_PASSWORD';
 export interface SMSReceipt {
   challenge_id: string;
   expires_in: number;

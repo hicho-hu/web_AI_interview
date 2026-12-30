@@ -87,6 +87,8 @@ export const practiceApi = {
       undefined,
       { timeout: 60000, signal },
     ),
+  closingAudio: (id: string, signal?: AbortSignal) =>
+    request<MediaAsset>('POST', `/question-practice/sessions/${id}/closing-audio`, {}, undefined, { timeout: 60000, signal }),
   transcribe: (id: string, round_no: number, asset_id: string, key: string) =>
     request<{ text: string }>(
       'POST',

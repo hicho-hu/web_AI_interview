@@ -1,22 +1,20 @@
+import AIContentNotice from '../../components/common/AIContentNotice';
 import { Fragment } from 'react';
 import { LoaderCircle, Pause, Volume2 } from 'lucide-react';
 import AIInterviewerAvatar from '../../components/common/AIInterviewerAvatar';
 import VipAvatar from '../../components/common/VipAvatar';
 import { useSession } from '../../stores/session';
-import { useQuestionAudio } from './useQuestionAudio';
+import type { useQuestionAudio } from './useQuestionAudio';
 import type { PracticeRound } from './types';
 
 export default function PracticeConversation({
-  sessionId,
   rounds,
-  suspended = false,
+  speech,
 }: {
-  sessionId: string;
   rounds: PracticeRound[];
-  suspended?: boolean;
+  speech: ReturnType<typeof useQuestionAudio>;
 }) {
   const nickname = useSession((s) => s.user?.nickname) || '我';
-  const speech = useQuestionAudio(sessionId, suspended);
   return (
     <div
       className="practice-chat"
@@ -25,6 +23,7 @@ export default function PracticeConversation({
       aria-live="polite"
       aria-relevant="additions"
     >
+      {(speech.playing !== null || speech.loading !== null) && <AIContentNotice compact />}
       {rounds.map((round) => (
         <Fragment key={round.round_no}>
           <article
@@ -34,7 +33,7 @@ export default function PracticeConversation({
             <AIInterviewerAvatar />
             <div className="practice-chat-content">
               <div className="practice-chat-meta">
-                <strong>天天AI面试</strong>
+                <strong>天天AI面试</strong>{round.round_no > 1 && <span className="ai-source-tag">AI生成</span>}
                 <span>
                   {round.round_no === 1 ? '首问' : '深入追问'} · 第{' '}
                   {round.round_no} 轮
@@ -72,11 +71,7 @@ export default function PracticeConversation({
                   </button>
                 </p>
               </div>
-              {speech.error?.round === round.round_no && (
-                <p className="practice-question-audio-error" role="alert">
-                  {speech.error.message}
-                </p>
-              )}
+
             </div>
           </article>
           {round.answer !== null && (

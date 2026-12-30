@@ -1,3 +1,4 @@
+import AIContentNotice from '../../components/common/AIContentNotice';
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -83,6 +84,7 @@ export default function QuestionExplanation({
         onCancel={() => setOpen(false)}
         styles={{ body: { maxHeight: '72vh', overflowY: 'auto' } }}
       >
+        {(result || starting || ['PENDING', 'QUEUED', 'RUNNING', 'RETRYING'].includes(query.data?.status || '')) && <AIContentNotice />}
         <ErrorState
           error={error || query.error}
           retry={() => (error ? void start() : void query.refetch())}

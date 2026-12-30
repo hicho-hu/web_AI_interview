@@ -90,6 +90,7 @@ export interface PracticeSession {
   company: { name: string; code: string };
   rounds: PracticeRound[];
   report: PracticeReport | null;
+  closing_message?: string | null;
 }
 
 export interface PracticeExplanationResult {

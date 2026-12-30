@@ -1,6 +1,47 @@
 import { describe, expect, it, vi } from 'vitest';
 import { joinUtterances, Pcm16Encoder, VoiceActivity, wavBlob } from '../src/features/media/voiceActivity';
 describe('连续对话语音边界', () => {
+  it('持续作答超过四分钟不会结束、暂停或丢弃尾部采样', () => {
+    const end = vi.fn(),
+      limit = vi.fn();
+    const detector = new VoiceActivity(16000, vi.fn(), end, { onPause: vi.fn(), onLimit: limit });
+    detector.enabled = true;
+    const frame = new Float32Array(16000).fill(0.1);
+    for (let i = 0; i < 241; i++) detector.push(frame);
+    expect(detector.active).toBe(true);
+    expect(end).not.toHaveBeenCalled();
+    expect(limit).not.toHaveBeenCalled();
+    expect(detector.flush(true)).toBe(true);
+    expect(end).toHaveBeenCalledOnce();
+    expect(end.mock.calls[0][0].samples.length).toBe(241 * 16000);
+  });
+  it('低音量回答未触发VAD时，主动提交仍保留全部录音，连续点击只提交一次', () => {
+    const start = vi.fn(),
+      end = vi.fn();
+    const detector = new VoiceActivity(16000, start, end);
+    detector.enabled = true;
+    for (let i = 0; i < 30; i++) detector.push(new Float32Array(1600).fill(0.004));
+    expect(start).not.toHaveBeenCalled();
+    expect(detector.active).toBe(false);
+    expect(detector.flush(true)).toBe(true);
+    expect(detector.flush(true)).toBe(false);
+    expect(end.mock.calls[0][0].durationMs).toBe(3000);
+    expect(end).toHaveBeenCalledOnce();
+  });
+  it('纯静音不能主动提交，过短的录音不会清空随后继续的回答', () => {
+    const end = vi.fn(), discard = vi.fn();
+    const detector = new VoiceActivity(16000, vi.fn(), end, { onDiscard: discard });
+    detector.enabled = true;
+    detector.push(new Float32Array(4800));
+    expect(detector.flush(true)).toBe(false);
+    detector.reset();
+    detector.push(new Float32Array(2560).fill(0.1));
+    expect(detector.flush(true)).toBe(false);
+    expect(discard).not.toHaveBeenCalled();
+    detector.push(new Float32Array(1600).fill(0.1));
+    expect(detector.flush(true)).toBe(true);
+    expect(end).toHaveBeenCalledOnce();
+  });
   it('过滤短噪声，开口触发一次打断，完整停顿后提交一次回答', () => {
     const start = vi.fn(),
       end = vi.fn();

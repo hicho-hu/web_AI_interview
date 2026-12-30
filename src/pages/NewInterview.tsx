@@ -1,3 +1,4 @@
+import AIContentNotice from '../components/common/AIContentNotice';
 import AppSelect from '../components/common/AppSelect';
 import ResumeLibrary from '../features/resumes/ResumeLibrary';
 import { useRef, useState } from 'react';
@@ -202,6 +203,7 @@ export default function NewInterview() {
   }
   return (
     <div>
+      {busy && <AIContentNotice />}
       <Link className="back-link" to="/dashboard">
         <ArrowLeft size={15} />
         返回工作台

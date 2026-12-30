@@ -7,6 +7,16 @@ const settled = async () => {
 };
 
 describe('实时面试轮次控制', () => {
+  it('长回答只发送末尾6000字判断结束，完整累计转写保持不变', async () => {
+    const text = '项目背景与实施过程。'.repeat(1000) + '最终通过压测验证，延迟降低了百分之四十。';
+    const check = vi.fn(async body => ({revision:body.revision,available:true,complete:true,wait_ms:1200}));
+    const done = vi.fn(), manager = new InterviewTurnManager(check, done);
+    manager.caption(text, true);manager.pause(1500);await settled();
+    expect(check).toHaveBeenCalledOnce();
+    expect(check.mock.calls[0][0].transcript.length).toBe(6000);
+    expect(check.mock.calls[0][0].transcript.endsWith('百分之四十。')).toBe(true);
+    expect(done).toHaveBeenCalledOnce();
+  });
   it('初次未结束判断会在更长静音后复检，并只自动提交一次', async () => {
     let calls=0;const done=vi.fn();
     const manager=new InterviewTurnManager(async body=>({revision:body.revision,available:true,complete:++calls>1,wait_ms:1200}),done);

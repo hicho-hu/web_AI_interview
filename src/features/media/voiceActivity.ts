@@ -8,6 +8,8 @@ export interface Utterance {
 export class VoiceActivity {
   private preRoll: Float32Array[] = [];
   private frames: Float32Array[] = [];
+  private manualFrames: Float32Array[] = [];
+  private manualStarted = false;
   private speaking = false;
   private voicedMs = 0;
   private quietMs = 0;
@@ -23,6 +25,7 @@ export class VoiceActivity {
     private onEnd: (value: Utterance) => void,
     private options: {
       silenceMs?: number;
+      canCapture?: () => boolean;
       onAudio?: (frame: Float32Array) => void;
       onDiscard?: () => void;
       onPause?: (quietMs: number) => void;
@@ -34,18 +37,29 @@ export class VoiceActivity {
   get active() {
     return this.speaking;
   }
+  get hasAnswer() {
+    return this.manualStarted;
+  }
   waitForSilence(): Promise<void> {
     if (!this.speaking) return Promise.resolve();
     return new Promise((resolve) => this.silenceWaiters.add(resolve));
   }
   push(frame: Float32Array) {
-    if (!this.enabled) {
+    if (!this.enabled || this.options.canCapture?.() === false) {
       this.reset();
       return;
     }
     if (this.limited) return;
     const ms = (frame.length / this.sampleRate) * 1000;
     const rms = Math.sqrt(frame.reduce((sum, n) => sum + n * n, 0) / frame.length);
+    if (rms >= 0.001) this.manualStarted = true;
+    this.manualFrames.push(frame);
+    if (!this.manualStarted)
+      while (
+        this.manualFrames.length > 1 &&
+        this.manualFrames.reduce((n, part) => n + part.length, 0) > this.sampleRate * 0.35
+      )
+        this.manualFrames.shift();
     const voiced = rms > (this.speaking ? 0.012 : 0.023);
     if (voiced) this.options.onVoice?.();
     if (!this.speaking) {
@@ -82,21 +96,18 @@ export class VoiceActivity {
       this.quietMs += ms;
       this.resumeMs = 0;
     }
-    if (this.durationMs >= 170000) {
-      if (this.options.onLimit) {
-        this.limited = true;
-        this.options.onLimit();
-      } else this.flush();
-    } else if (this.quietMs >= (this.options.silenceMs ?? (this.options.onPause ? 400 : 1600))) {
+    if (this.quietMs >= (this.options.silenceMs ?? (this.options.onPause ? 400 : 1600))) {
       if (this.options.onPause) this.options.onPause(this.quietMs);
       else this.flush();
     }
   }
-  snapshot(): Utterance | null {
-    if (!this.speaking || this.voicedMs < 240) return null;
-    const samples = new Float32Array(this.frames.reduce((n, frame) => n + frame.length, 0));
+  snapshot(manual = false): Utterance | null {
+    const frames = manual ? this.manualFrames : this.frames;
+    const count = frames.reduce((n, frame) => n + frame.length, 0);
+    if (manual ? !this.manualStarted || count < this.sampleRate * 0.2 : !this.speaking || this.voicedMs < 240) return null;
+    const samples = new Float32Array(count);
     let at = 0;
-    for (const frame of this.frames) {
+    for (const frame of frames) {
       samples.set(frame, at);
       at += frame.length;
     }
@@ -106,28 +117,23 @@ export class VoiceActivity {
       durationMs: (samples.length * 1000) / this.sampleRate,
     };
   }
-  flush() {
-    if (!this.speaking || this.voicedMs < 240) {
-      if (this.speaking) this.options.onDiscard?.();
-      this.reset();
-      return;
+  flush(manual = false) {
+    const value = this.snapshot(manual);
+    if (!value) {
+      if (!manual) {
+        if (this.speaking) this.options.onDiscard?.();
+        this.reset();
+      }
+      return false;
     }
-    const samples = new Float32Array(this.frames.reduce((n, f) => n + f.length, 0));
-    let offset = 0;
-    for (const frame of this.frames) {
-      samples.set(frame, offset);
-      offset += frame.length;
-    }
-    const value = {
-      samples,
-      sampleRate: this.sampleRate,
-      durationMs: (samples.length / this.sampleRate) * 1000,
-    };
     this.reset();
     this.onEnd(value);
+    return true;
   }
   reset() {
     this.frames = [];
+    this.manualFrames = [];
+    this.manualStarted = false;
     this.preRoll = [];
     this.speaking = false;
     this.voicedMs = this.quietMs = this.durationMs = 0;

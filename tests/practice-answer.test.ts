@@ -15,10 +15,15 @@ describe('真题语音输入与错误提示', () => {
     expect(appendPracticeTranscript('答'.repeat(99998), '补')).toHaveLength(MAX_PRACTICE_ANSWER_LENGTH);
     expect(() => appendPracticeTranscript('答'.repeat(100000), '补充回答')).toThrow('转写内容已保留');
   });
-  it('没有错误时不显示加载失败，真实错误仍正常展示', () => {
-    for (const error of [null, undefined, false]) expect(renderToStaticMarkup(createElement(ErrorState, { error }))).toBe('');
+  it('没有错误不显示提示，真实错误交由toast且保留重试入口', () => {
+    for (const error of [null, undefined, false])
+      expect(renderToStaticMarkup(createElement(ErrorState, { error }))).toBe('');
     const html = renderToStaticMarkup(createElement(ErrorState, { error: new Error('后端连接失败') }));
-    expect(html).toContain('role="alert"');
-    expect(html).toContain('后端连接失败');
+    expect(html).toBe('');
+    const recovery = renderToStaticMarkup(
+      createElement(ErrorState, { error: new Error('后端连接失败'), retry: () => undefined }),
+    );
+    expect(recovery).toContain('重试');
+    expect(recovery).not.toContain('后端连接失败');
   });
 });

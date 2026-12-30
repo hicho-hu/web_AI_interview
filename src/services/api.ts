@@ -1,3 +1,4 @@
+import { clearPracticeDrafts } from '../features/questions/draft';
 import type { FeedbackBody } from "../features/feedback/catalog";
 import { z } from "zod";
 import { useSession } from "../stores/session";
@@ -421,6 +422,7 @@ export const api = {
       : await request("DELETE", "/users/me/data");
     if (userId) {
       erasePurchaseAttempts(userId);
+      clearPracticeDrafts(userId);
       await recordingStore.erase(userId);
     }
     return result;

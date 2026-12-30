@@ -1,3 +1,4 @@
+import { PlaybackGuard } from './PlaybackGuard';
 import { drawInterviewScene } from './InterviewScene';
 import { recordingStore, type SessionRecording } from './recordingStore';
 import { VoiceActivity, type Utterance } from './voiceActivity';
@@ -56,6 +57,7 @@ export class ConversationCapture {
   private streamSources = new Set<AudioBufferSourceNode>();
   private streamEnd = 0;
   private streamFinished = false;
+  private readonly playbackGuard = new PlaybackGuard();
   private subtitle: CaptionCue | null = null;
   private captionBackupAt = 0;
   showCaptions = true;
@@ -90,6 +92,9 @@ export class ConversationCapture {
   get speaking() {
     return this.vad?.active === true;
   }
+  get hasAnswer() {
+    return this.vad?.hasAnswer === true;
+  }
   set listening(value: boolean) {
     if (this.vad) {
       this.vad.enabled = value;
@@ -99,8 +104,8 @@ export class ConversationCapture {
   snapshotSpeech() {
     return this.vad?.snapshot() || null;
   }
-  flushSpeech() {
-    this.vad?.flush();
+  flushSpeech(manual = false) {
+    return this.vad?.flush(manual) || false;
   }
   waitForSilence() {
     return this.vad?.waitForSilence() || Promise.resolve();
@@ -150,13 +155,22 @@ export class ConversationCapture {
       endMs: Math.max(...matching.map((cue) => cue.endMs)),
     });
   }
+  protectQuestion() {
+    this.playbackGuard.start();
+    this.vad?.reset();
+  }
+  private questionEnded() {
+    this.playbackGuard.finish();
+    this.callbacks.onQuestionEnded();
+  }
   beginAudioStream() {
     this.interrupt();
+    this.protectQuestion();
     this.streamEnd = 0;
     this.streamFinished = false;
   }
   appendAudio(pcm: string, sampleRate: number) {
-    if (!this.context || this.closed || this.vad?.active) return;
+    if (!this.context || this.closed) return;
     const binary = atob(pcm),
       bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
     if (!bytes.length || bytes.length % 2 || sampleRate !== 24000) throw new Error('流式语音格式无效');
@@ -170,7 +184,8 @@ export class ConversationCapture {
     source.connect(this.mixed!);
     if (this.questionAnalyser) source.connect(this.questionAnalyser);
     const first = this.streamEnd === 0;
-    const when = Math.max(this.context.currentTime + (first ? 0.08 : 0.005), this.streamEnd);
+    const starved = !first && this.streamEnd < this.context.currentTime + 0.01;
+    const when = Math.max(this.context.currentTime + (first ? 0.24 : starved ? 0.12 : 0.005), this.streamEnd);
     this.streamEnd = when + buffer.duration;
     this.streamSources.add(source);
     const generation = this.questionGeneration;
@@ -178,7 +193,7 @@ export class ConversationCapture {
       this.streamSources.delete(source);
       source.disconnect();
       if (this.streamFinished && !this.streamSources.size && generation === this.questionGeneration)
-        this.callbacks.onQuestionEnded();
+        this.questionEnded();
     };
     source.start(when);
     if (first) this.callbacks.onQuestionStarted?.(buffer.duration * 1000);
@@ -190,7 +205,7 @@ export class ConversationCapture {
   }
   finishAudioStream() {
     this.streamFinished = true;
-    if (!this.streamSources.size) this.callbacks.onQuestionEnded();
+    if (!this.streamSources.size) this.questionEnded();
   }
 
   async prepare() {
@@ -227,6 +242,7 @@ export class ConversationCapture {
       const micSource = context.createMediaStreamSource(new MediaStream(this.mic.getAudioTracks()));
       micSource.connect(this.mixed);
       await context.audioWorklet.addModule('/pcm-capture.js');
+      if (this.closed) throw new Error('录制准备已取消');
       this.vad = new VoiceActivity(
         context.sampleRate,
         () => {
@@ -235,6 +251,7 @@ export class ConversationCapture {
         },
         (value) => this.callbacks.onUtterance(value),
         {
+          canCapture: () => !this.playbackGuard.blocked,
           silenceMs: this.callbacks.onSpeechPause ? 400 : 800,
           onPause: this.callbacks.onSpeechPause,
           onResume: this.callbacks.onSpeechResume,
@@ -263,6 +280,7 @@ export class ConversationCapture {
       if (this.session.mode === 'VIDEO') {
         if (!this.mic.getVideoTracks().length) throw new Error('未获得摄像头画面，请允许摄像头后重新开始');
         const camera = await this.videoElement(this.mic);
+        if (this.closed) throw new Error('录制准备已取消');
         const canvas = document.createElement('canvas');
         canvas.width = 1280;
         canvas.height = 720;
@@ -349,6 +367,7 @@ export class ConversationCapture {
     } catch {
       this.storageFailed = true;
     }
+    if (this.closed) throw new Error('录制准备已取消');
     this.started = Date.now();
     this.session.startedAt = new Date(this.started).toISOString();
     for (const entry of this.recorders) entry.recorder.start(1000);
@@ -356,38 +375,54 @@ export class ConversationCapture {
   async playQuestion(url: string, waitForEnd = false) {
     if (this.vad?.active || this.closed) return;
     this.interrupt();
+    this.protectQuestion();
     const generation = this.questionGeneration;
-    this.questionRequest = new AbortController();
-    const response = await fetch(signedUrl(url), {
-      signal: this.questionRequest.signal,
-    });
-    if (!response.ok) throw new Error('面试官语音加载失败，请重试');
-    const bytes = await response.arrayBuffer();
-    if (!this.context || this.closed || generation !== this.questionGeneration) return;
-    const audio = await this.context.decodeAudioData(bytes);
-    if (generation !== this.questionGeneration || this.closed) return;
-    const source = this.context.createBufferSource();
-    source.buffer = audio;
-    source.connect(this.context.destination);
-    source.connect(this.mixed!);
-    if (this.questionAnalyser) source.connect(this.questionAnalyser);
-    this.source = source;
-    const finished = new Promise<void>((resolve) => {
-      this.questionDone = resolve;
-    });
-    source.onended = () => {
-      this.questionDone?.();
-      this.questionDone = null;
-      if (generation === this.questionGeneration && this.source === source) {
+    const controller = new AbortController();
+    this.questionRequest = controller;
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 10000);
+    try {
+      const response = await fetch(signedUrl(url), { signal: controller.signal });
+      if (!response.ok) throw new Error('面试官语音加载失败，请重试');
+      const bytes = await response.arrayBuffer();
+      clearTimeout(timeout);
+      if (!this.context || this.closed || generation !== this.questionGeneration) return;
+      const audio = await this.context.decodeAudioData(bytes);
+      if (generation !== this.questionGeneration || this.closed) return;
+      const source = this.context.createBufferSource();
+      source.buffer = audio;
+      source.connect(this.context.destination);
+      source.connect(this.mixed!);
+      if (this.questionAnalyser) source.connect(this.questionAnalyser);
+      this.source = source;
+      const finished = new Promise<void>((resolve) => {
+        this.questionDone = resolve;
+      });
+      source.onended = () => {
+        if (generation !== this.questionGeneration || this.source !== source) return;
+        this.questionDone?.();
+        this.questionDone = null;
+        this.questionRequest = null;
         this.source = null;
-        this.callbacks.onQuestionEnded();
-      }
-    };
-    source.start();
-    this.callbacks.onQuestionStarted?.(audio.duration * 1000);
-    if (waitForEnd) await finished;
+        source.disconnect();
+        this.questionEnded();
+      };
+      source.start();
+      this.callbacks.onQuestionStarted?.(audio.duration * 1000);
+      if (waitForEnd) await finished;
+    } catch (error) {
+      if (generation === this.questionGeneration) this.playbackGuard.interrupt();
+      if (timedOut) throw new Error('题目语音加载超时，可阅读题目直接回答，或点击重听问题。');
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
   interrupt() {
+    this.playbackGuard.interrupt();
     this.questionDone?.();
     this.questionDone = null;
     if (this.subtitle?.speaker === 'interviewer' && this.subtitle.endMs > this.elapsedMs)

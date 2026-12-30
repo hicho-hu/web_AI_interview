@@ -24,13 +24,32 @@ function questionWav() {
 for (const mode of ['VOICE', 'VIDEO'] as const) {
   for (const ending of ['automatic', 'manual', 'backup-failure'] as const) {
     if (mode === 'VIDEO' && ending === 'backup-failure') continue;
-    for (const transport of ['legacy', 'stream', 'semantic', 'supplement', 'recovery', 'manual-answer'] as const) {
+    for (const transport of [
+      'legacy',
+      'stream',
+      'semantic',
+      'supplement',
+      'recovery',
+      'manual-answer',
+      'quiet-answer',
+      'natural',
+    ] as const) {
       if (transport !== 'legacy' && ending === 'backup-failure') continue;
-      if (['semantic', 'supplement', 'recovery', 'manual-answer'].includes(transport) && ending !== 'automatic') continue;
+      if (
+        ['semantic', 'supplement', 'recovery', 'manual-answer', 'quiet-answer', 'natural'].includes(transport) &&
+        ending !== 'automatic'
+      )
+        continue;
       test(`${mode} ${ending} ${transport} 连续面试：打断、补充、暂停、整场记录与回放`, async ({ page }) => {
         const recovery = transport === 'recovery';
-        const manualAnswer = transport === 'manual-answer';
-        const semantic = transport === 'semantic' || transport === 'supplement' || recovery || manualAnswer;
+        const quietAnswer = transport === 'quiet-answer';
+        const manualAnswer = transport === 'manual-answer' || quietAnswer;
+        const semantic =
+          transport === 'semantic' ||
+          transport === 'supplement' ||
+          recovery ||
+          manualAnswer ||
+          transport === 'natural';
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.addInitScript(() => {
@@ -270,6 +289,7 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
         let releaseAnswerUpload: (() => void) | undefined;
         let delayedAnswer = false;
         let rejectSessionUploads = ending === 'backup-failure';
+        let rejectDetail = false;
         await page.route('**/fixtures/question.wav', (route) =>
           route.fulfill({ contentType: 'audio/wav', body: questionWav() }),
         );
@@ -529,7 +549,13 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
               status: item.status,
               report: item.status === 'COMPLETED' ? report : null,
             };
-          } else if (path.endsWith('/interviews/continuous-fixture')) data = item;
+          } else if (path.endsWith('/interviews/continuous-fixture')) {
+            if (rejectDetail) {
+              await route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: 'synthetic polling failure' } });
+              return;
+            }
+            data = item;
+          }
           else if (path.endsWith('/interviews')) data = { items: [], total: 0, page: 1, page_size: 100 };
           await route.fulfill({
             json: {
@@ -562,7 +588,7 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
         await expect(page.getByRole('button', { name: '开始面试并全程录制' })).toBeDisabled();
         await page.getByRole('checkbox', { name: /我同意全程录制/ }).check();
         await page.getByRole('button', { name: '开始面试并全程录制' }).click();
-        await expect(page.getByRole('heading', { name: '面试官正在提问 · 开口即可打断' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: '面试官正在提问' })).toBeVisible();
         if (proxiedAudio) {
           await expect.poll(() => audioRequests.length).toBeGreaterThan(0);
           expect(audioRequests[0]).toBe(new URL(audioPath + audioQuery, page.url()).href);
@@ -592,6 +618,13 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
           0,
         );
         await page.getByRole('button', { name: '继续对话', exact: true }).click();
+        if (quietAnswer) {
+          await expect(page.getByRole('heading', { name: '面试官正在提问' })).toBeVisible();
+          rejectDetail = true;
+          await expect(page.getByText('连接暂时不稳定，录制仍会保留。正在尝试恢复面试进度。')).toBeVisible();
+          expect(await page.evaluate(() => (window as unknown as { __stops: string[] }).__stops.length)).toBe(0);
+          rejectDetail = false;
+        }
         for (let i = 0; i < 2; i++) {
           if (transport === 'supplement' && i === 1) {
             await page.evaluate(async () => {
@@ -602,35 +635,83 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
             await expect.poll(() => answers.length).toBe(2);
             continue;
           }
-          await expect(
+          if (!(quietAnswer && i === 0)) await expect(
             page.getByRole('heading', {
-              name: '面试官正在提问 · 开口即可打断',
+              name: '面试官正在提问',
             }),
           ).toBeVisible();
-          await page.evaluate(async () => {
+          if (i === 0 && !quietAnswer) {
+            const before = await page.evaluate(
+              () => (window as unknown as { __interruptions: number }).__interruptions,
+            );
+            await page.evaluate(async () => {
+              const g = window as unknown as { __micGain: GainNode };
+              g.__micGain.gain.value = 0.2;
+              await new Promise((resolve) => setTimeout(resolve, 450));
+              g.__micGain.gain.value = 0;
+            });
+            if (!quietAnswer) await expect(page.getByRole('heading', { name: '面试官正在提问', exact: true })).toBeVisible();
+            expect(
+              await page.evaluate(() => (window as unknown as { __interruptions: number }).__interruptions),
+            ).toBe(before);
+            expect(answers).toHaveLength(0);
+          }
+          const early = page.getByRole('button', { name: '停止播报，立即回答', exact: true });
+          if (transport === 'natural') {
+            await expect(
+              page.getByRole('heading', { name: '面试官正在聆听 · 表达完整后自动接续', exact: true }),
+            ).toBeVisible();
+            await page.waitForTimeout(150);
+          } else if (await early.isVisible()) await early.click();
+          else
+            await expect(
+              page.getByRole('heading', { name: '面试官正在聆听 · 表达完整后自动接续', exact: true }),
+            ).toBeVisible();
+          await page.evaluate(async (amplitude) => {
             const g = window as unknown as {
               __micGain: GainNode;
               __micContext: AudioContext;
             };
             await g.__micContext.resume();
-            g.__micGain.gain.value = 0.12;
+            g.__micGain.gain.value = amplitude;
             await new Promise((r) => setTimeout(r, 1000));
             g.__micGain.gain.value = 0;
-          });
-          if (transport !== 'legacy' && !recovery)
+          }, quietAnswer && i === 0 ? 0.006 : 0.12);
+          if (transport !== 'legacy' && !recovery && !(quietAnswer && i === 0))
             await expect(page.getByRole('log', { name: '实时字幕' })).toContainText('我负责组件开发');
           if (i === 0) {
             if (semantic && !recovery) {
               await page.waitForTimeout(2400);
               expect(answers).toHaveLength(0);
               expect(releaseAnswerUpload).toBeUndefined();
-              if (manualAnswer) await page.getByRole('button', { name: '回答完毕，提交答案', exact: true }).click();
+              if (manualAnswer)
+                await page.getByRole('button', { name: '回答完毕，提交答案', exact: true }).click();
               semanticReady = true;
               await page.evaluate(() =>
                 (window as unknown as { __completeSemantic: () => void }).__completeSemantic(),
               );
             }
             await expect.poll(() => !!releaseAnswerUpload).toBe(true);
+            if (quietAnswer) {
+              const saved = await page.evaluate(async () => {
+                const database = await new Promise<IDBDatabase>((resolve, reject) => {
+                  const request = indexedDB.open('interview-session-recordings', 2);
+                  request.onsuccess = () => resolve(request.result);
+                  request.onerror = () => reject(request.error);
+                });
+                try {
+                  const records = await new Promise<Array<{ turnId: string; requestKey: string; blob: Blob }>>((resolve, reject) => {
+                    const request = database.transaction('answers').objectStore('answers').getAll();
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                  });
+                  return records.map(({turnId, requestKey, blob}) => ({turnId, requestKey, size: blob.size}));
+                } finally { database.close(); }
+              });
+              expect(saved).toHaveLength(1);
+              expect(saved[0]).toMatchObject({ turnId: 'turn-1', requestKey: expect.any(String), size: expect.any(Number) });
+              expect(saved[0].size).toBeGreaterThan(16000);
+            }
             // Resume during the upload, then let that upload complete during speech.
             await page.evaluate(() => {
               (window as unknown as { __micGain: GainNode }).__micGain.gain.value = 0.12;
@@ -705,7 +786,7 @@ for (const mode of ['VOICE', 'VIDEO'] as const) {
         });
         expect(counts.starts).toBe(mode === 'VIDEO' ? 2 : 1);
         expect(counts.stops).toBe(counts.starts);
-        expect(counts.interruptions).toBeGreaterThanOrEqual(2);
+        expect(counts.interruptions).toBeGreaterThanOrEqual(transport === 'natural' ? 1 : 2);
         const fullAudio = full.find((a) => a.input.media_type === 'SESSION_AUDIO')!;
         // Decode the real MediaRecorder result and verify both speakers in the mix.
         const tones = await page.evaluate(

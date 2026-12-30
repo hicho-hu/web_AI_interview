@@ -1,3 +1,5 @@
+import { ErrorState } from '../components/common/ui';
+import AIContentNotice from '../components/common/AIContentNotice';
 import { useEffect, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { request, operationKey } from '../services/client';
@@ -79,7 +81,7 @@ export default function SharedLanding() {
     catch (e) { setError(e instanceof Error ? e.message : '提交失败'); }
     finally { setBusy(false); }
   }
-  return <main className="shared-landing"><header><ProductLogo className="shared-logo"/><strong>天天AI面试</strong></header>{snapshot ? <>
+  return <main className="shared-landing"><header><ProductLogo className="shared-logo"/><strong>天天AI面试</strong></header>{snapshot && snapshot.scene !== 'INVITE' && <AIContentNotice />}{snapshot ? <>
     <h1>{snapshot.title}</h1>{snapshot.description && <p>{snapshot.description}</p>}{snapshot.nickname && <p>{snapshot.nickname}</p>}
     {snapshot.score != null && <p className="shared-score">{snapshot.score}<small> / 100</small></p>}
     {snapshot.mock && <p className="notice">模拟 AI 体验报告，不代表真实能力评分。</p>}
@@ -95,5 +97,5 @@ export default function SharedLanding() {
     </section>}
     {snapshot.scene === 'HELP' && <section className="shared-card"><h2>给好友一点建议</h2><textarea aria-label="给好友的建议" maxLength={2000} value={advice} onChange={e => setAdvice(e.target.value)} placeholder="仅分享人可读，请勿填写个人隐私（至少5字）"/><button className="btn primary" disabled={busy || advice.trim().length < 5} onClick={sendAdvice}>提交建议（无需登录）</button></section>}
     <p className="shared-disclaimer">{snapshot.disclaimer}</p>
-  </> : !error && <p role="status">正在打开分享…</p>}{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}<LegalFooter/></main>;
+  </> : !error && <p role="status">正在打开分享…</p>}<ErrorState error={error} retry={() => window.location.reload()} />{notice && <p role="status">{notice}</p>}<LegalFooter/></main>;
 }

@@ -1,10 +1,12 @@
+import { useLeaveConfirmation } from '../features/interviews/useLeaveConfirmation';
+import { usePageExitPause } from '../features/interviews/usePageExitPause';
+import InterviewLifetime from '../features/interviews/InterviewLifetime';
 import ProductLogo from '../components/common/ProductLogo';
 import { closingMessage } from '../features/interviews/closing';
 import InterviewScene from '../features/media/InterviewScene';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { App } from 'antd';
 import {
   ArrowLeft,
   AudioLines,
@@ -34,7 +36,7 @@ import {
   type LiveTranscript,
 } from '../features/media/liveTransport';
 import { captionsVtt, type CaptionCue } from '../features/media/captions';
-import { recordingStore } from '../features/media/recordingStore';
+import { recordingStore, type AnswerDraft } from '../features/media/recordingStore';
 import { uploadFile } from '../features/media/upload';
 import { uploadSession } from '../features/media/sessionUpload';
 import SessionReplay from '../components/common/SessionReplay';
@@ -56,18 +58,7 @@ type Phase =
   | 'saving'
   | 'closing'
   | 'stopped';
-interface PendingAnswer {
-  id: string;
-  turnId: string;
-  blob: Blob;
-  duration: number;
-  parts: Utterance[];
-  revision: number;
-  committed: boolean;
-  endSession?: boolean;
-  assetId?: string;
-  supplementTo?: string;
-  skipQuestion?: boolean;
+interface PendingAnswer extends AnswerDraft {
   liveTranscript?: Promise<LiveTranscript | null>;
 }
 interface LiveAnswer {
@@ -85,7 +76,7 @@ interface LiveAnswer {
 const labels: Record<Phase, string> = {
   idle: '准备开启连续面试',
   preparing: '正在准备录制设备',
-  questioning: '面试官正在提问 · 开口即可打断',
+  questioning: '面试官正在提问',
   listening: '面试官正在聆听 · 表达完整后自动接续',
   speaking: '正在聆听你的回答',
   thinking: '我在聆听，你可以继续思考和补充',
@@ -102,7 +93,6 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     mode = initial.mode === 'VIDEO' ? 'VIDEO' : 'VOICE';
   const userId = useSession((s) => userStorageKey(s.user));
   const navigate = useNavigate();
-  const { modal } = App.useApp();
   const [phase, setPhase] = useState<Phase>('idle');
   const [active, setActive] = useState(false);
   const [agreed, setAgreed] = useState(false);
@@ -148,6 +138,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
   const itemRef = useRef(initial);
   const sending = useRef(false);
   const pending = useRef<PendingAnswer | null>(null);
+  const draftWrites = useRef<Promise<void>>(Promise.resolve());
   const submission = useRef<Promise<void>>(Promise.resolve());
   const closing = useRef(false);
   const endingRequested = useRef(false);
@@ -155,6 +146,8 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
   const savedResult = useRef<CaptureResult | null>(null);
   const allowLeave = useRef(false);
   const spoken = useRef('');
+  const questionRequest = useRef(0);
+  const startTransition = useRef<Promise<unknown> | null>(null);
   const operation = useRef<
     ((value: Utterance, transcript?: Promise<LiveTranscript | null>, supplementTo?: string) => void) | null
   >(null);
@@ -180,6 +173,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         : 1500,
   });
   const item = detail.data;
+  usePageExitPause(id, item.status === 'IN_PROGRESS');
   itemRef.current = item;
   const turn = item.current_question;
   useEffect(() => {
@@ -216,7 +210,9 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       setInteractionNotice(
         quiet >= 30000
           ? '你可以继续思考和补充，不熟悉的话也可以跳过本题。'
-          : '我在聆听，你可以慢慢思考后继续回答。',
+          : capture.current?.hasAnswer
+            ? '我在聆听，你可以慢慢思考后继续回答。'
+            : '可以慢慢思考；如果已经开口，请检查麦克风是否正常收音。',
       );
     setIdleActions(quiet >= 30000);
   }, [now, active, phase]);
@@ -244,26 +240,23 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
   const blocker = useBlocker(
     () =>
       !allowLeave.current &&
-      (capture.current?.active === true || closing.current || phase === 'preparing' || memoryAtRisk()),
+      (['IN_PROGRESS', 'PAUSED', 'READY', 'PREPARING', 'DRAFT'].includes(item.status) ||
+        capture.current?.active === true ||
+        closing.current ||
+        memoryAtRisk()),
   );
-  useEffect(() => {
-    if (blocker.state === 'blocked')
-      modal.confirm({
-        title: '结束录制并离开？',
-        content: '离开会中断实时对话。将先保存已录下的整场内容，并暂停面试；继续时需要重新授权录制。',
-        okText: '保存并离开',
-        cancelText: '继续面试',
-        onOk: async () => {
-          if (await stopSession(false, true)) blocker.proceed();
-          else throw new Error('整场录制尚未安全保存，请先处理保存错误');
-        },
-        onCancel: () => blocker.reset(),
-      });
-  }, [blocker, modal]);
+  useLeaveConfirmation(blocker, async () => {
+    if (!(await stopSession(false, true))) throw new Error('录制尚未安全保存，请先处理保存错误');
+  });
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (capture.current?.active || closing.current || memoryAtRisk()) {
+      if (
+        ['IN_PROGRESS', 'PAUSED'].includes(itemRef.current.status) ||
+        capture.current?.active ||
+        closing.current ||
+        memoryAtRisk()
+      ) {
         event.preventDefault();
         event.returnValue = '';
       }
@@ -280,12 +273,32 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       else current?.dispose();
     };
   }, []);
-  async function sendAnswer(answer: PendingAnswer) {
+  function persistAnswer(answer: PendingAnswer) {
+    if (!userId || userStorageKey(useSession.getState().user) !== userId) return Promise.resolve(false);
+    const { liveTranscript: _proof, ...draft } = answer;
+    // The immutable WAV is sufficient once the submission body is committed.
+    const snapshot = { ...draft, parts: draft.committed ? [] : draft.parts.slice() };
+    const writing = draftWrites.current
+      .then(() => recordingStore.saveAnswer(userId, id, snapshot))
+      .then(() => true, () => {
+        setInteractionNotice('当前浏览器无法备份本轮回答，请保持页面打开。');
+        return false;
+      });
+    draftWrites.current = writing.then(() => undefined);
+    return writing;
+  }
+  function acknowledgeAnswer(answer: PendingAnswer) {
+    draftWrites.current = draftWrites.current
+      .then(() => recordingStore.removeAnswer(userId, id, answer.id))
+      .catch(() => undefined);
+  }
+  async function sendAnswer(answer: PendingAnswer, retry = true) {
     sending.current = true;
     sendingTurn.current = answer.turnId;
     if (!closing.current) setPhase('processing');
     setError(null);
     try {
+      await persistAnswer(answer);
       // The microphone remains available while uploading. If the candidate resumes,
       // wait for their next pause and upload the complete answer before committing it.
       while (!answer.committed) {
@@ -305,7 +318,10 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
             },
             () => undefined,
           );
-          if (version === answer.revision) answer.assetId = ticket.asset_id;
+          if (version === answer.revision) {
+            answer.assetId = ticket.asset_id;
+            await persistAnswer(answer);
+          }
         }
         await capture.current?.waitForSilence();
         if (version !== answer.revision) continue;
@@ -319,19 +335,21 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         endedAt: lastVoiceAt.current || Date.now(),
       };
       if (!closing.current) setPhase('processing');
-      const scope = `conversation-answer:${answer.id}`;
       const transcript = answer.liveTranscript
         ? await Promise.race([answer.liveTranscript, sleep(900).then(() => null)])
         : null;
       answer.endSession ??= endingRequested.current;
-      const body = {
+      const body = (answer.body ||= {
         ...(answer.endSession ? { end_session: true } : {}),
         ...(answer.supplementTo ? { supplement_to_turn_id: answer.supplementTo } : {}),
         ...(answer.skipQuestion ? { skip_question: true } : {}),
         asset_id: answer.assetId,
         client_duration_ms: Math.round(answer.duration),
         ...(transcript ? { live_transcript_id: transcript.transcriptId } : {}),
-      };
+      });
+      // Freeze and durably store the body and key before the request. A reload
+      // after a lost response can reuse exactly the same submission.
+      await persistAnswer(answer);
       if (itemRef.current.conversation_features?.streaming_answers) {
         streamingRef.current = true;
         setStreaming(true);
@@ -344,7 +362,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
           id,
           answer.turnId,
           body,
-          operationKey(scope),
+          answer.requestKey,
           (event: AnswerEvent) => {
             if (controller.signal.aborted || streamAbort.current !== controller) return;
             if (event.response_id) {
@@ -410,6 +428,10 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
                   savedSupplement.supplementTo,
                 );
               }
+              if (!suppressedAudio.current.has(next.id)) {
+                current.protectQuestion();
+                setPhase('questioning');
+              }
             } else if (
               event.type === 'audio_reset' &&
               event.turn_id &&
@@ -445,8 +467,8 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
           },
           controller.signal,
         );
-      } else await api.submit(id, answer.turnId, body, operationKey(scope));
-      completeOperation(scope);
+      } else await api.submit(id, answer.turnId, body, answer.requestKey);
+      acknowledgeAnswer(answer);
       if (pending.current === answer) pending.current = null;
       // Do not make the next question wait for unrelated history/account requests.
       void refresh();
@@ -462,7 +484,19 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
           latest.current_question?.status !== 'WAITING_ANSWER')
       ) {
         if (pending.current === answer) pending.current = null;
+        acknowledgeAnswer(answer);
         await refresh();
+      } else if (
+        retry &&
+        latest?.status === 'IN_PROGRESS' &&
+        latest.current_question?.id === answer.turnId &&
+        capture.current?.active &&
+        !closing.current
+      ) {
+        // An interrupted stream may never have reached the server. Reuse the
+        // frozen body and idempotency key once, instead of stranding resume.
+        await sleep(250);
+        await sendAnswer(answer, false);
       } else {
         setError(e);
         throw e;
@@ -499,8 +533,11 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       answer.blob = wavBlob(combined.samples, combined.sampleRate);
       answer.duration = combined.durationMs;
       answer.revision++;
+      answer.requestKey = randomUUID();
       answer.assetId = undefined;
       answer.liveTranscript = undefined;
+      answer.body = undefined;
+      void persistAnswer(answer);
       return;
     }
     const question = itemRef.current.current_question;
@@ -514,6 +551,8 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     const answer = {
       id: randomUUID(),
       turnId: question.id,
+      turnNo: question.turn_no,
+      requestKey: randomUUID(),
       blob: wavBlob(value.samples, value.sampleRate),
       duration: value.durationMs,
       parts: [value],
@@ -525,6 +564,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     };
     skipNext.current = false;
     pending.current = answer;
+    void persistAnswer(answer);
     submission.current = sending.current
       ? submission.current.then(async () => {
           for (let i = 0; !confirmedTurns.current.has(answer.turnId) && i < 100; i++) {
@@ -637,24 +677,39 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       state.recoveryAt = Date.now() + 6000;
     }
   }
+  function answerImmediately() {
+    const current = capture.current,
+      question = itemRef.current.current_question;
+    if (!current?.active || !question || pausing || closing.current) return;
+    questionRequest.current++;
+    suppressedAudio.current.add(question.id);
+    unheardPreviousTurn.current = undefined;
+    current.interrupt();
+    current.listening = true;
+    setPhase('listening');
+    setInteractionNotice('正在聆听，请直接回答。');
+  }
   function completeAnswer() {
     const current = capture.current;
     if (!current?.active || sending.current || pausing || closing.current || pending.current) return;
-    if (!current.speaking) { setInteractionNotice('请先回答当前问题，再提交答案。'); return; }
-    turnManager.current?.dispose();
-    setInteractionNotice(''); setIdleActions(false);
-    current.flushSpeech();
+    if (!current.flushSpeech(true)) {
+      setError(new Error('暂未收到有效录音，请确认麦克风已开启后再提交。'));
+      return;
+    }
+    setInteractionNotice('');
+    setIdleActions(false);
   }
   async function skipQuestion() {
     const current = capture.current,
       question = itemRef.current.current_question;
     if (!current?.active || sending.current || !question || question.status !== 'WAITING_ANSWER') return;
     setIdleActions(false);
-    if (current.speaking) {
+    if (current.hasAnswer) {
       skipNext.current = true;
-      current.flushSpeech();
-      return;
+      if (current.flushSpeech(true)) return;
+      skipNext.current = false;
     }
+    sending.current = true;
     current.listening = false;
     setPhase('processing');
     try {
@@ -668,26 +723,44 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     } catch (e) {
       setError(e);
       current.listening = true;
+      setPhase('listening');
+    } finally {
+      sending.current = false;
+      setRevision((value) => value + 1);
     }
   }
   async function speak(question: Turn, replay = false) {
-    if (capture.current?.speaking) return;
-    if (!capture.current?.active || closing.current || itemRef.current.status !== 'IN_PROGRESS') return;
+    const current = capture.current;
+    if (!current?.active || closing.current || itemRef.current.status !== 'IN_PROGRESS') return;
+    if (replay && current.hasAnswer) {
+      setInteractionNotice('当前回答已开始录音，请先提交回答。');
+      return;
+    }
     if (!replay && spoken.current === question.id) return;
+    const sequence = ++questionRequest.current;
+    const stillCurrent = () =>
+      sequence === questionRequest.current && capture.current === current && current.active &&
+      !closing.current && itemRef.current.status === 'IN_PROGRESS' &&
+      itemRef.current.current_question?.id === question.id;
     spoken.current = question.id;
     suppressedAudio.current.delete(question.id);
     setError(null);
     setPhase('questioning');
-    capture.current.listening = true;
+    current.listening = true;
+    current.interrupt();
+    current.protectQuestion();
     try {
       let media = question.question_audio;
       if (replay && media?.id) media = await api.media(media.id);
+      if (!stillCurrent()) return;
       if (!media?.download_url)
-        throw new Error('后端尚未提供本题语音。请检查 TTS 服务后重试播放；全程录制和回答收音仍会保留。');
-      await capture.current.playQuestion(media.download_url);
+        throw new Error('暂未获取到题目语音，可阅读问题直接作答，或点击重听问题。');
+      await current.playQuestion(media.download_url);
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return;
-      if (!capture.current?.active || closing.current) return;
+      if (!stillCurrent()) return;
+      current.interrupt();
+      idleSince.current = Date.now();
       setPhase('listening');
       setError(e);
     }
@@ -696,6 +769,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     if (!active || closing.current || !capture.current?.active) return;
     if (pausing) return;
     if (item.status === 'PAUSED') {
+      questionRequest.current++;
       capture.current.listening = false;
       capture.current.interrupt();
       setPhase('paused');
@@ -724,6 +798,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         setPhase('speaking');
         return;
       }
+      confirmedTurns.current.add(turn.id);
       if (!pending.current && spoken.current !== turn.id) void speak(turn);
     }
   }, [active, item.status, turn?.id, turn?.status, revision, pausing, streaming]);
@@ -830,11 +905,6 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         lastVoiceAt.current = Date.now();
         idleSince.current = Date.now();
       },
-      onAnswerLimit: () => {
-        // The recording cap is an exceptional pause, never a false semantic end.
-        void pause().catch(setError);
-        setInteractionNotice('单轮录音达到时长限制，已暂停并保留录音。');
-      },
       onMicrophoneFrame: (frame, sampleRate) => {
         const state = live.current;
         if (!state) return;
@@ -910,30 +980,77 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     });
     capture.current = current;
     current.showCaptions = captionsVisible;
+    let startAttempted = false;
     try {
       await current.prepare();
       await api.ensureConsents(mode === 'VIDEO' ? ['MICROPHONE', 'CAMERA'] : ['MICROPHONE']);
       // Start both archives before starting the server interview clock or playing a question.
       await current.start();
-      if (itemRef.current.status === 'READY') await api.action(id, 'start');
-      else if (itemRef.current.status === 'PAUSED') await api.action(id, 'resume');
+      const action = itemRef.current.status === 'READY' ? 'start' : itemRef.current.status === 'PAUSED' ? 'resume' : null;
+      if (action) {
+        startAttempted = true;
+        const transition = api.action(id, action);
+        startTransition.current = transition;
+        try { await transition; }
+        finally { if (startTransition.current === transition) startTransition.current = null; }
+      }
+      if (!current.active || closing.current || capture.current !== current) return;
+      const latest = await api.realtimeDetail(id);
+      if (!current.active || closing.current || capture.current !== current) return;
+      itemRef.current = latest;
+      queryClient.setQueryData(['interview', id], latest);
+      if (latest.status !== 'IN_PROGRESS') throw new Error('本场面试已无法继续，请查看面试记录。');
+      const stored = await recordingStore.answerDrafts(userId, id).catch(() => []);
+      if (!current.active || closing.current || capture.current !== current) return;
+      const waiting = latest.current_question;
+      for (const draft of stored) {
+        if (waiting && (draft.turnNo < waiting.turn_no || (draft.turnId === waiting.id && waiting.status !== 'WAITING_ANSWER')))
+          acknowledgeAnswer(draft);
+      }
+      if (!pending.current && waiting?.status === 'WAITING_ANSWER') {
+        pending.current = stored.find((draft) => draft.turnId === waiting.id) || null;
+      }
       setRecordedFrom(Date.now());
       setActive(true);
       setPhase('listening');
       setScene(current.scene);
       await refresh();
+      const saved = pending.current;
+      if (saved) {
+        const latest = await api.realtimeDetail(id);
+        if (
+          latest.current_question?.id === saved.turnId &&
+          latest.current_question.status === 'WAITING_ANSWER' &&
+          latest.status === 'IN_PROGRESS'
+        ) {
+          submission.current = sendAnswer(saved);
+          await submission.current;
+        } else if (
+          latest.current_question?.id !== saved.turnId ||
+          latest.current_question?.status !== 'WAITING_ANSWER'
+        )
+          pending.current = null;
+      }
     } catch (e) {
       if (current.active) {
-        const result = await current.stop(true);
-        savedResult.current = result;
-        setArchive(result);
+        const result = await current.stop(true).catch(() => null);
+        if (result) {
+          savedResult.current = result;
+          setArchive(result);
+        } else current.dispose();
       } else current.dispose();
       if (!savedResult.current) capture.current = null;
       setActive(false);
       setPhase('idle');
+      if (startAttempted || itemRef.current.status === 'IN_PROGRESS') {
+        const latest = await api.realtimeDetail(id).catch(() => null);
+        if (latest?.status === 'IN_PROGRESS' || (!latest && itemRef.current.status === 'IN_PROGRESS'))
+          await api.action(id, 'pause').catch(() => undefined);
+        void refresh();
+      }
       setError(
         e instanceof DOMException && e.name === 'NotAllowedError'
-          ? new Error('未获得录制授权。请允许麦克风和摄像头后重新开始。')
+          ? new Error(mode === 'VIDEO' ? '未获得录制授权。请允许麦克风和摄像头后重新开始。' : '未获得录制授权。请允许麦克风后重新开始。')
           : e,
       );
     }
@@ -941,15 +1058,22 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
   async function stopSession(end: boolean, interrupted = false, reason = 'USER') {
     if (closing.current) return false;
     const current = capture.current;
-    if (!current) return false;
+    if (!current) {
+      if (itemRef.current.status === 'IN_PROGRESS') await api.action(id, 'pause');
+      allowLeave.current = true;
+      await refresh();
+      return true;
+    }
     if (!current.active && !savedResult.current) {
       current.dispose();
       capture.current = null;
+      if (itemRef.current.status === 'IN_PROGRESS') await api.action(id, 'pause');
       setPhase('idle');
       return true;
     }
     endingRequested.current = end;
-    current.flushSpeech();
+    questionRequest.current++;
+    current.flushSpeech(true);
     live.current?.channel?.dispose();
     live.current = null;
     closing.current = true;
@@ -959,6 +1083,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     setPhase('saving');
     setError(null);
     try {
+      await startTransition.current?.catch(() => undefined);
       let result = savedResult.current;
       if (!end && !result) {
         result = await current.stop(interrupted);
@@ -966,14 +1091,38 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         setArchive(result);
         setActive(false);
       }
-      if (pending.current && !sending.current) submission.current = sendAnswer(pending.current);
-      await submission.current;
+      if (pending.current && !sending.current) {
+        const latest = await api.realtimeDetail(id);
+        if (latest.current_question?.id !== pending.current.turnId || latest.current_question.status !== 'WAITING_ANSWER') {
+          acknowledgeAnswer(pending.current);
+          pending.current = null;
+          submission.current = Promise.resolve();
+        } else if (!end && latest.status === 'PAUSED') {
+          if (!(await persistAnswer(pending.current))) throw new Error('暂未安全保存本轮录音，请保持页面打开。');
+          submission.current = Promise.resolve();
+        } else {
+          if (latest.status === 'PAUSED' && end) await api.action(id, 'resume');
+          submission.current = sendAnswer(pending.current);
+        }
+      }
+      try {
+        await submission.current;
+      } catch (failure) {
+        // A safe local answer can be resumed later. Leaving should not depend
+        // on a successful model or submission request after it was saved.
+        if (end || !pending.current || !(await persistAnswer(pending.current))) throw failure;
+        submission.current = Promise.resolve();
+      }
       let latest = await api.detail(id);
-      for (let i = 0; processingTurn(latest.current_question?.status) && i < 90; i++) {
+      if (!end && latest.status === 'IN_PROGRESS') {
+        await api.action(id, 'pause');
+        latest = await api.detail(id);
+      }
+      for (let i = 0; end && processingTurn(latest.current_question?.status) && i < 90; i++) {
         await sleep(1000);
         latest = await api.detail(id);
       }
-      if (processingTurn(latest.current_question?.status) || latest.current_question?.status === 'FAILED')
+      if (end && (processingTurn(latest.current_question?.status) || latest.current_question?.status === 'FAILED'))
         throw new Error('最后一段回答尚未处理完成。整场记录已保留，请重试处理后再生成报告。');
       if (end) {
         if (['IN_PROGRESS', 'PAUSED'].includes(latest.status)) {
@@ -1034,9 +1183,8 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
         closing.current = false;
         allowLeave.current = true;
         await refresh();
-        navigate(`/interviews/${id}/report`, { replace: true });
+        navigate(latest.status === 'CANCELLED' ? '/history' : `/interviews/${id}/report`, { replace: true });
       } else {
-        if (itemRef.current.status === 'IN_PROGRESS') await api.action(id, 'pause');
         setPhase('stopped');
         closing.current = false;
         await refresh();
@@ -1053,6 +1201,11 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       }
       closingSpeech.current = '';
       endingRequested.current = false;
+      // Saving can fail while an answer is uploading. Stop the server clock too;
+      // retain the in-memory answer for the next resume or explicit retry.
+      const latest = await api.realtimeDetail(id).catch(() => null);
+      if (latest?.status === 'IN_PROGRESS') await api.action(id, 'pause').catch(() => undefined);
+      void refresh();
       setError(e);
       setPhase('stopped');
       setActive(false);
@@ -1080,17 +1233,28 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
     setPausing(true);
     setError(null);
     try {
+      questionRequest.current++;
       capture.current?.interrupt();
       if (itemRef.current.status === 'IN_PROGRESS') {
-        capture.current?.flushSpeech();
+        capture.current?.flushSpeech(true);
         live.current?.channel?.dispose();
         live.current = null;
         if (capture.current) capture.current.listening = false;
-        await submission.current;
+        await submission.current.catch(() => undefined);
         if (itemRef.current.status === 'IN_PROGRESS') await api.action(id, 'pause');
       } else {
         spoken.current = '';
         await api.action(id, 'resume');
+        if (pending.current) {
+          const latest = await api.realtimeDetail(id);
+          if (
+            latest.current_question?.id === pending.current.turnId &&
+            latest.current_question.status === 'WAITING_ANSWER'
+          ) {
+            submission.current = sendAnswer(pending.current);
+            await submission.current;
+          } else pending.current = null;
+        }
       }
       await refresh();
     } finally {
@@ -1098,10 +1262,10 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
       setRevision((value) => value + 1);
     }
   }
-  if (detail.isError) return <ErrorState error={detail.error} retry={() => void detail.refetch()} />;
   const failedTask = turn?.status === 'FAILED' || task.data?.status === 'FAILED';
   return (
     <div className="conversation-room">
+      <InterviewLifetime item={item} />
       <div className="room-top">
         <div>
           <Link className="back-link" to="/history">
@@ -1136,6 +1300,25 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
                 <i />
                 全程录制 {formatClock(Math.floor((now - recordedFrom) / 1000))}
               </span>
+            )}
+          </div>
+          <div className="conversation-question">
+            <span>
+              <Volume2 size={15} />
+              {turn?.turn_type === 'FOLLOW_UP' ? '面试官追问' : '面试官提问'}
+            </span>
+            <p>{turn?.question || '正在准备你的专属面试问题…'}</p>
+            {active && item.status === 'IN_PROGRESS' && turn?.status === 'WAITING_ANSWER' && (
+              <button
+                className="text-link"
+                disabled={phase === 'speaking' || sending.current || !!pending.current || pausing}
+                onClick={() => {
+                  if (turn) void speak(turn, true);
+                }}
+              >
+                <RotateCcw size={13} />
+                重听问题
+              </button>
             )}
           </div>
           <div className="live-caption-heading">
@@ -1174,21 +1357,39 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
             <h2>{labels[phase]}</h2>
             <p>
               {active
-                ? '直接开口回答，系统根据表达内容接续提问；停顿时可以继续思考。'
+                ? phase === 'questioning'
+                  ? '面试官播报结束后将自动聆听，您也可以提前开始回答。'
+                  : '直接开口回答，系统根据表达内容接续提问；停顿时可以继续思考。'
                 : mode === 'VIDEO'
                   ? '视频对话 · 全程录制双方画面与声音'
                   : '语音对话 · 全程录制双方声音'}
             </p>
           </div>
+          {detail.isRefetchError && (
+            <div className="info-banner" role="status">连接暂时不稳定，录制仍会保留。正在尝试恢复面试进度。</div>
+          )}
           {active && interactionNotice && (
             <div className="info-banner" role="status">
               {interactionNotice}
             </div>
           )}
-          {active && ['speaking', 'thinking'].includes(phase) && (
+          {active && phase === 'questioning' && (
             <div className="conversation-boundary-actions">
-              <button className="btn primary" disabled={pausing || sending.current || !!pending.current}
-                onClick={completeAnswer}>回答完毕，提交答案</button>
+              <p>播报结束后自动聆听，您也可以提前开始回答。</p>
+              <button type="button" className="btn secondary" disabled={pausing} onClick={answerImmediately}>
+                停止播报，立即回答
+              </button>
+            </div>
+          )}
+          {active && ['listening', 'speaking', 'thinking'].includes(phase) && (
+            <div className="conversation-boundary-actions">
+              <button
+                className="btn primary"
+                disabled={pausing || sending.current || !!pending.current}
+                onClick={completeAnswer}
+              >
+                回答完毕，提交答案
+              </button>
             </div>
           )}
           {active && idleActions && ['listening', 'thinking'].includes(phase) && (
@@ -1209,28 +1410,8 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
               </button>
             </div>
           )}
-          <div className="conversation-question">
-            <span>
-              <Volume2 size={15} />
-              {turn?.turn_type === 'FOLLOW_UP' ? '面试官追问' : '面试官提问'}
-            </span>
-            <p>{turn?.question || '正在准备你的专属面试问题…'}</p>
-            {active && item.status === 'IN_PROGRESS' && turn?.status === 'WAITING_ANSWER' && (
-              <button
-                className="text-link"
-                disabled={phase === 'speaking' || sending.current || !!pending.current || pausing}
-                onClick={() => {
-                  if (turn) void speak(turn, true);
-                }}
-              >
-                <RotateCcw size={13} />
-                重听问题
-              </button>
-            )}
-          </div>
           {!active &&
             phase !== 'saving' &&
-            !pending.current &&
             !memoryAtRisk() &&
             ['READY', 'IN_PROGRESS', 'PAUSED'].includes(item.status) && (
               <div className="continuous-setup">
@@ -1265,7 +1446,7 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
             </button>
           )}
           {error !== null && <ErrorState error={error} />}
-          {pending.current && !sending.current && (
+          {active && item.status === 'IN_PROGRESS' && pending.current && !sending.current && (
             <button
               className="btn secondary"
               onClick={() => {
@@ -1320,13 +1501,13 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
               </button>
             </div>
           )}
-          {archive && phase !== 'saving' && (
+          {archive && phase !== 'saving' && ['IN_PROGRESS', 'PAUSED', 'FINISHING', 'COMPLETED', 'REPORT_FAILED'].includes(item.status) && (
             <div className="conversation-controls">
               <button className="btn primary" onClick={() => void stopSession(true)}>
                 <Check size={15} />
                 继续生成报告
               </button>
-              {archive.persisted && (
+              {archive.persisted && ['FINISHING', 'COMPLETED', 'REPORT_FAILED'].includes(item.status) && (
                 <Link className="btn secondary" to={`/interviews/${id}/report`}>
                   查看报告与回放
                 </Link>
@@ -1341,15 +1522,15 @@ export default function ConversationRoom({ initial }: { initial: Interview }) {
             <div>
               <Mic size={18} />
               <span>
-                <strong>随时开口</strong>
-                <small>提问时开口，会停止播放并听你回答</small>
+                <strong>自动聆听</strong>
+                <small>播报结束后直接作答，也可以点击停止播报提前回答。</small>
               </span>
             </div>
             <div>
               <AudioLines size={18} />
               <span>
                 <strong>自动接续对话</strong>
-                <small>停顿后自动接续</small>
+                <small>表达完整后自动接续，思考时可主动继续思考或提交。</small>
               </span>
             </div>
             <div>

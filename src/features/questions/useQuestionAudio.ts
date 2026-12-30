@@ -2,14 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { practiceApi } from '../../services/practice';
 import { signedUrl } from '../media/upload';
 
+type AudioSlot = number | 'closing';
+
 export function useQuestionAudio(sessionId: string, suspended: boolean) {
-  const audio = useRef<{ round: number; element: HTMLAudioElement } | null>(
+  const suspendedRef = useRef(suspended);
+  suspendedRef.current = suspended;
+  const audio = useRef<{ round: AudioSlot; element: HTMLAudioElement } | null>(
     null,
   );
   const pending = useRef<AbortController | null>(null);
-  const [loading, setLoading] = useState<number | null>(null);
-  const [playing, setPlaying] = useState<number | null>(null);
-  const [error, setError] = useState<{ round: number; message: string } | null>(
+  const [loading, setLoading] = useState<AudioSlot | null>(null);
+  const [playing, setPlaying] = useState<AudioSlot | null>(null);
+  const [error, setError] = useState<{ round: AudioSlot; message: string } | null>(
     null,
   );
   useEffect(() => {
@@ -41,8 +45,8 @@ export function useQuestionAudio(sessionId: string, suspended: boolean) {
       audio.current?.element.pause();
     }
   }, [suspended]);
-  async function toggle(round: number) {
-    if (suspended || pending.current) return;
+  async function toggle(round: AudioSlot) {
+    if (suspendedRef.current || pending.current) return;
     setError(null);
     if (audio.current?.round === round && !audio.current.element.paused) {
       audio.current.element.pause();
@@ -65,17 +69,18 @@ export function useQuestionAudio(sessionId: string, suspended: boolean) {
     try {
       if (!audio.current) {
         setLoading(round);
-        const media = await practiceApi.questionAudio(
-          sessionId,
-          round,
-          controller.signal,
-        );
+        const media = round === 'closing'
+          ? await practiceApi.closingAudio(sessionId, controller.signal)
+          : await practiceApi.questionAudio(sessionId, round, controller.signal);
         if (controller.signal.aborted) return;
         if (!media.download_url)
           throw new Error('题目语音暂不可用，请稍后重试');
         const element = new Audio(signedUrl(media.download_url));
-        element.onplay = () => setPlaying(round);
-        element.onpause = element.onended = () => setPlaying(null);
+        element.onplay = () => {
+          if (audio.current?.element !== element || suspendedRef.current) { element.pause(); return; }
+          setPlaying(round);
+        };
+        element.onpause = element.onended = () => { if (audio.current?.element === element) setPlaying(null); };
         element.onerror = () => {
           if (audio.current?.element !== element) return;
           audio.current = null;
@@ -90,6 +95,7 @@ export function useQuestionAudio(sessionId: string, suspended: boolean) {
       const element = audio.current.element;
       if (element.ended) element.currentTime = 0;
       await element.play();
+      if (controller.signal.aborted || suspendedRef.current) element.pause();
     } catch (failure) {
       if (!controller.signal.aborted) {
         setPlaying(null);

@@ -1,3 +1,8 @@
+import { useLeaveConfirmation } from '../features/interviews/useLeaveConfirmation';
+import { usePageExitPause } from '../features/interviews/usePageExitPause';
+import { useSession } from '../stores/session';
+import InterviewLifetime from '../features/interviews/InterviewLifetime';
+import AIContentNotice from '../components/common/AIContentNotice';
 import ProductLogo from '../components/common/ProductLogo';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
@@ -35,9 +40,15 @@ export default function InterviewRoom() {
   const { id = '' } = useParams();
   const detail = useQuery({ queryKey: ['interview', id], queryFn: () => api.detail(id) });
   if (detail.isPending) return <Loading label="正在恢复面试会话…" />;
-  if (detail.isError || !detail.data)
+  if (!detail.data)
     return <ErrorState error={detail.error} retry={() => void detail.refetch()} />;
-  return detail.data.mode === 'TEXT' ? <TextInterviewRoom /> : <ConversationRoom initial={detail.data} />;
+  const showAiNotice = !!detail.data.current_question || detail.data.status === 'PREPARING';
+  return (
+    <>
+      {showAiNotice && <AIContentNotice compact />}
+      {detail.data.mode === 'TEXT' ? <TextInterviewRoom /> : <ConversationRoom initial={detail.data} />}
+    </>
+  );
 }
 
 function TextInterviewRoom() {
@@ -58,7 +69,19 @@ function TextInterviewRoom() {
       ['COMPLETED', 'CANCELLED', 'FAILED'].includes(q.state.data?.status || '') ? false : 1500,
   });
   const item = detail.data;
+  usePageExitPause(id, item?.status === 'IN_PROGRESS');
   const turn = item?.current_question;
+  const uid = useSession((state) => state.user?.uid);
+  const draftKey = uid && turn?.id ? `interview-answer:${uid}:${id}:${turn.id}` : '';
+  function updateAnswer(value: string) {
+    setAnswer(value);
+    if (draftKey)
+      try {
+        sessionStorage.setItem(draftKey, value);
+      } catch {
+        /* Editing stays available without storage. */
+      }
+  }
   const turns = useQuery({
     queryKey: ['turns', id],
     queryFn: () => api.turns(id),
@@ -108,6 +131,10 @@ function TextInterviewRoom() {
     onSuccess: async (result) => {
       setTaskId(result.task_id);
       setAnswer('');
+      if (draftKey)
+        try {
+          sessionStorage.removeItem(draftKey);
+        } catch {}
       setError(null);
       await refresh();
     },
@@ -126,33 +153,26 @@ function TextInterviewRoom() {
     seconds === 0;
   const dirty = dirtyMedia || !!answer.trim();
   const blocker = useBlocker(
-    dirty && !['COMPLETED', 'FINISHING', 'REPORT_FAILED'].includes(item?.status || ''),
+    (dirty || ['IN_PROGRESS', 'PAUSED', 'PREPARING', 'READY'].includes(item?.status || '')) &&
+      !['COMPLETED', 'FINISHING', 'REPORT_FAILED'].includes(item?.status || ''),
   );
-  useEffect(() => {
-    if (blocker.state === 'blocked')
-      modal.confirm({
-        title: '离开面试室？',
-        content: '未提交的文字和录制会丢失。已提交的回答和会话保留在服务端，可以从历史记录继续。',
-        okText: '离开',
-        cancelText: '继续作答',
-        onOk: () => blocker.proceed(),
-        onCancel: () => blocker.reset(),
-      });
-  }, [blocker, modal]);
+  useLeaveConfirmation(blocker, async () => {
+    if (item?.status === 'IN_PROGRESS') await api.action(id, 'pause');
+  });
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
   useEffect(() => {
     const listener = (event: BeforeUnloadEvent) => {
-      if (dirty) {
+      if (dirty || item?.status === 'IN_PROGRESS' || item?.status === 'PAUSED') {
         event.preventDefault();
         event.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', listener);
     return () => window.removeEventListener('beforeunload', listener);
-  }, [dirty]);
+  }, [dirty, item?.status]);
   useEffect(() => {
     if (item && ['COMPLETED', 'FINISHING', 'REPORT_FAILED'].includes(item.status))
       navigate(`/interviews/${id}/report`, { replace: true });
@@ -171,9 +191,13 @@ function TextInterviewRoom() {
   }, [item?.status, seconds, processing, turn?.status, control.isPending, error]);
   useEffect(() => {
     setTaskId(null);
-    setAnswer('');
+    try {
+      setAnswer(draftKey ? sessionStorage.getItem(draftKey) || '' : '');
+    } catch {
+      setAnswer('');
+    }
     setDirtyMedia(false);
-  }, [turn?.id]);
+  }, [turn?.id, draftKey]);
   const onDirty = useCallback((value: boolean) => setDirtyMedia(value), []);
   function finish() {
     modal.confirm({
@@ -203,6 +227,7 @@ function TextInterviewRoom() {
   const completed = turns.data?.items.filter((t) => t.status === 'COMPLETED').length || 0;
   return (
     <div className="interview-room">
+      <InterviewLifetime item={item} />
       <div className="room-top">
         <div>
           <Link className="back-link" to="/history">
@@ -242,7 +267,6 @@ function TextInterviewRoom() {
           </div>
           <div className="interviewer-intro">
             <h3>准备开始</h3>
-
           </div>
           <div className="interviewer-note">
             <ShieldCheck size={16} />
@@ -359,9 +383,7 @@ function TextInterviewRoom() {
                 {processing ? (
                   <div className="processing-state">
                     <LoaderCircle size={30} className="spin" />
-                    <h3>
-                      {turn?.status === 'TRANSCRIBING' ? '正在转写你的回答' : '正在分析回答…'}
-                    </h3>
+                    <h3>{turn?.status === 'TRANSCRIBING' ? '正在转写你的回答' : '正在分析回答…'}</h3>
                     <p>请稍候，处理完成后会自动进入下一题。</p>
                     {task.isError && <ErrorState error={task.error} retry={() => void task.refetch()} />}
                   </div>
@@ -394,7 +416,7 @@ function TextInterviewRoom() {
                       maxLength={20000}
                       disabled={disabled}
                       value={answer}
-                      onChange={(e) => setAnswer(e.target.value)}
+                      onChange={(e) => updateAnswer(e.target.value)}
                       onKeyDown={(e) => {
                         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && answer.trim() && !disabled) {
                           e.preventDefault();

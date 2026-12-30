@@ -1,3 +1,4 @@
+import AIContentNotice from '../components/common/AIContentNotice';
 import ChartBoundary from "../components/charts/ChartBoundary";
 import AppSelect from '../components/common/AppSelect';
 import { lazy, Suspense, useState } from 'react';
@@ -51,6 +52,7 @@ export default function ReportPage() {
   });
   const report = result.data?.report;
   const item = detail.data;
+  const legacyTurns = useQuery({ queryKey: ['turns', id], queryFn: () => api.turns(id), enabled: !!report && !Array.isArray(report.original_turns) });
   async function printReport() {
     try {
       await import('../components/charts/Charts');
@@ -85,7 +87,7 @@ export default function ReportPage() {
     },
   });
   if (detail.isPending || result.isPending) return <Loading label="正在读取你的面试复盘…" />;
-  if (detail.isError || result.isError)
+  if ((detail.isError && !detail.data) || (result.isError && !result.data))
     return (
       <ErrorState
         error={detail.error || result.error}
@@ -98,6 +100,7 @@ export default function ReportPage() {
   if (!report || item?.status === 'FINISHING')
     return (
       <div className="report-page sim-report-compact">
+        {(report || item?.status === 'FINISHING') && <AIContentNotice />}
         <ExperienceFeedback
           type="INTERVIEW"
           id={id}
@@ -248,7 +251,7 @@ export default function ReportPage() {
       </div>
     </section>
   );
-  const turns = report.original_turns || [];
+  const turns = report.original_turns || (legacyTurns.data?.items || []).map(turn => ({ turn_id: turn.id, question: turn.question, answer: turn.transcript || '' }));
   const questionIndex = Math.min(selectedQuestion, Math.max(0, turns.length - 1));
   const questions = (
     <section className="panel reviews-panel sim-questions-tab">
@@ -361,7 +364,8 @@ export default function ReportPage() {
           </article>
         );
       })}
-      {!turns.length && (
+      {!turns.length && legacyTurns.isFetching && <Loading label="正在读取作答记录…" />}
+      {!turns.length && !legacyTurns.isFetching && (
         <div className="empty-state">
           <p>没有可用的回答证据，本次能力无法判断。</p>
         </div>
@@ -422,6 +426,7 @@ export default function ReportPage() {
   ];
   return (
     <div className={`report-page sim-report-compact sim-report-tabs ${printing ? 'is-printing' : ''}`}>
+      <AIContentNotice />
       <ExperienceFeedback type="INTERVIEW" id={id} ready />
       <Link className="back-link" to="/history">
         <ArrowLeft size={15} />
